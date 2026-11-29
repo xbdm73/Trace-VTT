@@ -380,6 +380,7 @@ body.compact .sub{display:none}
       <button id="rec-export">Exporter en GPX</button>
       <button id="rec-reset" class="danger">Nouvelle sortie</button>
     </div>
+    <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
 
     <h3>Fond de carte</h3>
@@ -537,7 +538,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : recentre la carte sur toi après l’avoir déplacée.</li>
+        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Pendant le suivi, pincer pour zoomer garde ta position au centre, et ce zoom est retenu pour la suite.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -592,6 +593,7 @@ body.compact .sub{display:none}
     </div></details>
 
     <details><summary>14. Fin de sortie et export</summary><div class="body">
+      <p>Le chemin déjà parcouru s’affiche en <b>pointillés roses bordés de blanc</b>. <b>Menu, Ma sortie, Revenir sur mes pas</b> le transforme en trace à suivre jusqu’au départ : « Reste » donne la distance jusqu’au point de départ, et l’alerte hors trace te prévient si tu t’écartes du chemin de l’aller. La trace « Retour » est gardée dans la bibliothèque.</p>
       <p><b>Menu, Ma sortie, Terminer la sortie</b> affiche le résumé : distance, D+, durées, moyenne, vitesse max et part de la trace suivie.</p>
       <p><b>Exporter en GPX</b> permet d’enregistrer la sortie dans Fichiers, de l’envoyer ou de l’importer dans Garmin Connect. <b>Nouvelle sortie</b> efface l’enregistrement : exporte-le avant.</p>
     </div></details>
@@ -685,7 +687,7 @@ overlays.forEach(o => o.l = L.tileLayer(o.url, {maxZoom:19, maxNativeZoom:o.maxN
 
 let layerIdx = +store.get('tvtt-layer', 0) % layers.length;
 let ovOn = act === 'ski' && store.get('tvtt-ov-ski', 'on') === 'on';
-const map = L.map('map', {zoomControl:false, attributionControl:false, rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
+const map = L.map('map', {zoomControl:false, touchZoom:'center', doubleClickZoom:'center', attributionControl:false, rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
 L.control.attribution({position:'bottomleft'}).addTo(map);
 layers[layerIdx].l.addTo(map);
 const lay = () => layers[layerIdx];
@@ -699,6 +701,7 @@ function visRect(){
   return isLand() ? {l:hud.right + 8, t:0, r:W, b:pan.top - 4} : {l:0, t:hud.bottom + 8, r:W, b:pan.top - 4};
 }
 function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 16], paddingBottomRight:[innerWidth - v.r + 16, innerHeight - v.b + 16]}; }
+let followZoom = +store.get('tvtt-fzoom', 17) || 17;          // zoom du suivi, mémorisé
 function showAt(ll, zoom){
   if (zoom != null && zoom !== map.getZoom()) map.setView(ll, zoom, {animate:false});
   const v = visRect(), P = L.point((v.l + v.r) / 2, (v.t + v.b) / 2), C = map.getSize().divideBy(2);
@@ -1280,20 +1283,40 @@ function checkpointRide(force = false){
 }
 // GPS drift guard: require sustained displacement beyond positional uncertainty.
 let motionCandidate = null;
-let filteredAltitude = null;
+let filteredAltitude = null, altWin = [];
+const median = a => { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+// Altitude lissée : on attend 5 mesures cohérentes pour démarrer, on lisse les petites variations,
+// et un écart important n'est accepté que s'il est confirmé par la médiane des 5 dernières mesures
+// (l'ancien filtre rejetait tout écart > 12 m pour toujours et restait bloqué sur sa première valeur).
 function stableAltitude(c){
-  if (!Number.isFinite(c.altitude) || !Number.isFinite(c.altitudeAccuracy) || c.altitudeAccuracy > 20) return filteredAltitude;
-  if (filteredAltitude == null){ filteredAltitude = c.altitude; return filteredAltitude; }
+  if (!Number.isFinite(c.altitude) || (Number.isFinite(c.altitudeAccuracy) && c.altitudeAccuracy > 25)) return filteredAltitude;
+  altWin.push(c.altitude); if (altWin.length > 5) altWin.shift();
+  if (filteredAltitude == null){
+    if (altWin.length < 5) return null;
+    const m0 = median(altWin);
+    if (altWin.filter(a => Math.abs(a - m0) <= 10).length < 4) return null;   // mesures pas encore cohérentes
+    filteredAltitude = m0; return filteredAltitude;
+  }
   const delta = c.altitude - filteredAltitude;
-  // Sudden altitude changes are held until subsequent reliable fixes converge.
-  if (Math.abs(delta) > 12) return filteredAltitude;
-  filteredAltitude += Math.max(-3, Math.min(3, delta * .2));
+  if (Math.abs(delta) <= 20) filteredAltitude += delta * .4;
+  else {
+    const med = median(altWin);
+    if (altWin.length >= 5 && Math.abs(med - filteredAltitude) > 20 && Math.abs(c.altitude - med) < 15) filteredAltitude = med;
+  }
   return filteredAltitude;
 }
-const rideLine = L.polyline(ride.pts.map(p => [p.lat, p.lon]), {color:'#0B3D91', weight:3, opacity:.75, interactive:false}).addTo(map);
+const rideCase = L.polyline(ride.pts.map(p => [p.lat, p.lon]), {color:'#fff', weight:9, opacity:.85, lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
+const rideDots = L.polyline(ride.pts.map(p => [p.lat, p.lon]), {color:'#C2187A', weight:6, opacity:1, dashArray:'1 11', lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
+const rideLine = {                                             // les deux lignes bougent ensemble
+  addLatLng(ll){ rideCase.addLatLng(ll); rideDots.addLatLng(ll); },
+  setLatLngs(a){ rideCase.setLatLngs(a); rideDots.setLatLngs(a); },
+  getBounds(){ return rideDots.getBounds(); }
+};
 function rideAdd(c, t){
   if (c.accuracy > 35) return;
-  const p = {lat:+c.latitude.toFixed(6), lon:+c.longitude.toFixed(6), ele:(c.altitude != null && !isNaN(c.altitude)) ? Math.round(c.altitude * 10) / 10 : null, t};
+  if (Date.now() - t > 10000) return;                          // position en cache, pas une mesure fraîche
+  if (!ride.pts.length && c.accuracy > 20) return;              // premier point : attendre que le GPS soit calé
+  const p = {lat:+c.latitude.toFixed(6), lon:+c.longitude.toFixed(6), ele:filteredAltitude != null ? Math.round(filteredAltitude * 10) / 10 : null, t};
   const lp = ride.pts[ride.pts.length - 1];
   if (lp){
     const displacement = hav(lp, p);
@@ -1313,9 +1336,8 @@ function rideAdd(c, t){
     ride.dist += d;
     if (dt < 90 && dt > 0 && d / dt > A().moveSpd){ ride.moving += dt; if (sess) sess.moving += dt; }
   }
-  // Poor vertical accuracy must not inflate accumulated ascent.
-  if (p.ele != null && Number.isFinite(c.altitudeAccuracy) && c.altitudeAccuracy <= 15 && filteredAltitude != null){
-    p.ele = Math.round(filteredAltitude * 10) / 10;
+  // D+ calculé sur l'altitude filtrée uniquement
+  if (p.ele != null){
     if (ride.ref == null) ride.ref = p.ele;
     else { const dd = p.ele - ride.ref; if (dd > 5){ ride.up += dd; ride.ref = p.ele; } else if (dd < -5) ride.ref = p.ele; }
   }
@@ -1346,9 +1368,28 @@ async function exportRide(){
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 $('rec-export').addEventListener('click', exportRide);
+// Revenir sur mes pas : la sortie en cours devient une trace à suivre en sens inverse,
+// avec « Reste » jusqu'au départ, alerte hors trace et ligne de retour comme pour un GPX.
+$('rec-back').addEventListener('click', async () => {
+  if (ride.pts.length < 2 || ride.dist < 50){ toast('Pas encore assez de chemin enregistré'); return; }
+  saveRide();
+  const tmp = buildTrack(ride.pts, [], 'Retour');
+  const rec = {id:'retour-' + ride.start, name:`Retour, sortie du ${new Date(ride.start).toLocaleDateString('fr-FR')}`,
+    gpx:rideGPX(), total:tmp.total, up:tmp.up, added:Date.now()};
+  store.set('tvtt-rev-' + rec.id, '1');                       // sens inverse : de ma position vers le départ
+  try { await idb.put(rec); } catch(e){}
+  openRec(rec, false);
+  renderLib();
+  $('sheet').hidden = true;
+  follow = true; $('center').classList.remove('hot');
+  if (meMarker) showAt(meMarker.getLatLng(), followZoom);
+  toast(`Retour au départ : ${fr(T.total / 1000, 1)} km`, 4000);
+  say('Retour sur tes pas');
+  if (watchId == null) start();
+});
 $('rec-reset').addEventListener('click', () => {
   if (ride.pts.length > 1 && !confirm('Effacer la sortie enregistrée et repartir de zéro ? Pense à l’exporter avant.')) return;
-  ride = newRide(); motionCandidate = null; filteredAltitude = null; saveRide(); rideLine.setLatLngs([]); vmax = 0; $('vmax').textContent = '0'; renderRide(); if (!T) showFree();
+  ride = newRide(); motionCandidate = null; filteredAltitude = null; altWin = []; saveRide(); rideLine.setLatLngs([]); vmax = 0; $('vmax').textContent = '0'; renderRide(); if (!T) showFree();
 });
 
 /* ---------- GPS ---------- */
@@ -1359,7 +1400,7 @@ function start(){
   const lp = ride.pts[ride.pts.length - 1];
   if (lp && Date.now() - lp.t > 3 * 3600000){
     if (confirm(`Une sortie du ${new Date(ride.start).toLocaleDateString('fr-FR')} est déjà enregistrée (${fr(ride.dist / 1000, 1)} km).\n\nOK : commencer une nouvelle sortie (pense à exporter l’ancienne avant).\nAnnuler : continuer l’ancienne.`)){
-      ride = newRide(); saveRide(); rideLine.setLatLngs([]); vmax = 0; $('vmax').textContent = '0';
+      ride = newRide(); filteredAltitude = null; altWin = []; saveRide(); rideLine.setLatLngs([]); vmax = 0; $('vmax').textContent = '0';
       if (!T) showFree();
     }
   }
@@ -1368,6 +1409,7 @@ function start(){
   requestWake();
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch(e){}
   follow = true; $('center').classList.remove('hot');
+  if (meMarker) showAt(meMarker.getLatLng(), followZoom);
   sess = null;
   say('Suivi démarré');
   if (headUp) enableCompass();
@@ -1407,13 +1449,14 @@ function onPos(p){
     if (c.accuracy < 25 && kmh > vmax && kmh < 120){ vmax = kmh; $('vmax').textContent = fr(vmax); }
   }
   last = {lat:here.lat, lon:here.lon, t:now};
+  const displayAltitude = stableAltitude(c);
   rideAdd(c, now);
 
   const ll = L.latLng(here.lat, here.lon);
   if (!meMarker){
     meMarker = L.marker(ll, {icon:L.divIcon({className:'me', html:'<div class="me-dot"><div class="me-arrow"></div></div>', iconSize:[28,28], iconAnchor:[14,14]}), zIndexOffset:1000, interactive:false}).addTo(map);
     accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
-    showAt(ll, Math.max(map.getZoom(), 15));
+    showAt(ll, followZoom);
   } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
   gpsHdg = (c.heading != null && !isNaN(c.heading) && spdS > 1.5) ? c.heading : null;
   if (headUp && gpsHdg != null) applyBearing(-gpsHdg, true);
@@ -1448,7 +1491,6 @@ function onPos(p){
   updateNav(T ? lastAlong : null);
   if (!T) showFree();
 
-  const displayAltitude = stableAltitude(c);
   if (displayAltitude != null){
     $('alt').textContent = String(Math.round(displayAltitude));
     $('alt-lbl').textContent = 'Altitude GPS filtrée';
@@ -1509,9 +1551,15 @@ $('sos-share').addEventListener('click', async () => {
 
 /* ---------- Centrer, profil, verrou ---------- */
 map.on('dragstart', () => { follow = false; $('center').classList.add('hot'); });
+// En suivi, un zoom (pincer, double-toucher) garde ma position au centre et devient le zoom par défaut
+map.on('zoomend', () => {
+  if (!follow || !meMarker) return;
+  followZoom = map.getZoom(); store.set('tvtt-fzoom', followZoom);
+  showAt(meMarker.getLatLng());
+});
 $('center').addEventListener('click', () => {
   follow = true; $('center').classList.remove('hot');
-  if (meMarker) showAt(meMarker.getLatLng(), Math.max(map.getZoom(), 15));
+  if (meMarker) showAt(meMarker.getLatLng(), followZoom);
   else if (trackLine) map.fitBounds(trackLine.getBounds(), fitPad());
 });
 function setProfile(on){
