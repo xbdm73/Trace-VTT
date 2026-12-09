@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Traces">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="favicon.png">
 <meta name="theme-color" content="#14201A">
 <title>Traces</title>
@@ -428,18 +429,6 @@ body.compact .sub{display:none}
       <button id="sos-share">Partager ma position</button>
     </div>
 
-    <h3>Suivi en direct par un proche</h3>
-    <div class="seg" id="seg-live">
-      <button data-v="1">Activé</button>
-      <button data-v="0">Coupé</button>
-    </div>
-    <p class="recinfo" id="live-info"></p>
-    <div class="row">
-      <button class="primary" id="live-share">Envoyer le lien</button>
-      <button id="live-new" class="danger">Nouveau lien</button>
-    </div>
-    <p class="hint">Pendant le suivi, ta position part toutes les minutes (ou tous les 150 m). Sans réseau, elle attend et part dès que le réseau revient. Le proche ouvre le lien dans son navigateur, sans compte ni app : il voit ta position, ton chemin du jour et l’heure du dernier point. Le lien reste le même d’une sortie à l’autre ; <b>Nouveau lien</b> désactive l’ancien.</p>
-
     <h3>Activité</h3>
     <div class="seg three" id="seg-act">
       <button data-v="vtt">VTT</button>
@@ -651,11 +640,20 @@ body.compact .sub{display:none}
 
     <div id="help-simple">
     <details><summary>1. Installer l’app</summary><div class="body">
+      <p>Adresse : <b>xbdm73.github.io/Trace-VTT</b></p>
+      <p><b>iPhone</b> :</p>
       <ol>
-        <li>Ouvre <b>xbdm73.github.io/Trace-VTT</b> dans Safari.</li>
-        <li>Touche <b>Partager</b>, puis <b>Sur l’écran d’accueil</b>.</li>
+        <li>Ouvre l’adresse dans <b>Safari</b>.</li>
+        <li>Touche <b>Partager</b>, puis <b>Sur l’écran d’accueil</b> et <b>Ajouter</b>.</li>
         <li>Au premier <b>Démarrer</b>, autorise la <b>localisation</b> (Réglages : « Lorsque l’app est active » et <b>Position exacte</b>).</li>
       </ol>
+      <p><b>Android</b> :</p>
+      <ol>
+        <li>Ouvre l’adresse dans <b>Chrome</b>.</li>
+        <li>Menu <b>⋮</b>, puis <b>Installer l’application</b> (ou <b>Ajouter à l’écran d’accueil</b>).</li>
+        <li>Au premier <b>Démarrer</b>, autorise la <b>position exacte</b>. Dans Paramètres, Applications, Chrome, Batterie, choisis <b>Non restreinte</b>.</li>
+      </ol>
+      <p>Tes traces et cartes restent dans l’app installée, pas dans le navigateur.</p>
       <p><b>Après une mise à jour</b> : ouvre Traces avec du réseau, ferme-la complètement, puis rouvre-la.</p>
     </div></details>
 
@@ -725,13 +723,6 @@ body.compact .sub{display:none}
 
     <details><summary>6. Sécurité</summary><div class="body">
       <p>En haut du Menu, <b>Secours</b> : tes coordonnées, <b>Appeler le 112</b>, ta position par <b>SMS</b>.</p>
-      <p><b>Suivi en direct par un proche</b> :</p>
-      <ol>
-        <li>Menu, Suivi en direct par un proche, <b>Activé</b>.</li>
-        <li><b>Envoyer le lien</b> une seule fois : il reste valable d’une sortie à l’autre.</li>
-        <li>Pendant le suivi, ta position part toutes les minutes. Ton proche voit ta position et ton chemin du jour, sans compte.</li>
-      </ol>
-      <p>Sans réseau, les positions partent dès que le réseau revient. <b>Nouveau lien</b> désactive l’ancien.</p>
     </div></details>
 
     <details><summary>7. Après la sortie</summary><div class="body">
@@ -866,7 +857,6 @@ body.compact .sub{display:none}
 
     <details><summary>13. Secours</summary><div class="body">
       <p>En haut du Menu : tes <b>coordonnées</b> en grand, le bouton <b>Appeler le 112</b>, l’envoi de ta position par <b>SMS</b> et le <b>partage</b> de ta position.</p>
-      <p><b>Suivi en direct</b> : active-le dans le Menu, puis <b>Envoyer le lien</b> à un proche. Pendant le suivi, ta position part toutes les minutes. Le proche voit ta position, ton chemin du jour, l’heure du dernier point et « Sortie terminée » quand tu termines. Sans réseau, les positions attendent et partent dès que le réseau revient. <b>Nouveau lien</b> désactive l’ancien. Les positions sont effacées au bout de 7 jours.</p>
     </div></details>
 
     <details><summary>14. Fin de sortie et export</summary><div class="body">
@@ -2101,7 +2091,6 @@ function onPos(p){
   last = {lat:here.lat, lon:here.lon, t:now};
   const displayAltitude = stableAltitude(c);
   rideAdd(c, now);
-  liveAdd(c, now);
 
   const ll = L.latLng(here.lat, here.lon);
   if (!meMarker){
@@ -2385,78 +2374,6 @@ function mediaStop(){
   if ('mediaSession' in navigator) ['play', 'pause', 'nexttrack', 'previoustrack'].forEach(k => { try { navigator.mediaSession.setActionHandler(k, null); } catch(e){} });
 }
 
-/* ---------- Suivi en direct (Supabase) ---------- */
-const LIVE = {url:'https://qaqehmxoehcvzcojcqkm.supabase.co',
-  key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFhcWVobXhvZWhjdnpjb2pjcWttIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwMDE3NDMsImV4cCI6MjA5NjU3Nzc0M30.NQ8KjmF2E_cygwO5F7bNya7sy7_TkuVIBwYxQR6GR7Q'};
-let liveOn = store.get('tvtt-live-on', '0') === '1';
-let live = null; try { live = JSON.parse(store.get('tvtt-live', 'null')); } catch(e){}
-let liveBusy = false, liveLastQ = null, liveErr = '';
-const liveSave = () => store.set('tvtt-live', JSON.stringify(live));
-const liveLink = () => live ? new URL('suivi.html?id=' + live.id, location.href.split('#')[0].split('?')[0]).href : '';
-async function rpc(fn, body){
-  const r = await fetch(`${LIVE.url}/rest/v1/rpc/${fn}`, {method:'POST', cache:'no-store',
-    headers:{apikey:LIVE.key, Authorization:'Bearer ' + LIVE.key, 'Content-Type':'application/json'}, body:JSON.stringify(body)});
-  if (!r.ok) throw new Error('http ' + r.status);
-  const t = await r.text(); return t ? JSON.parse(t) : null;
-}
-async function liveEnsure(){
-  if (live && live.id) return live;
-  const rows = await rpc('traces_live_start', {p_name:'Traces', p_act:act});
-  const row = Array.isArray(rows) ? rows[0] : rows;
-  live = {id:row.id, token:row.token, q:[], sent:0};
-  liveSave(); return live;
-}
-function liveAdd(c, now){
-  if (!liveOn || watchId == null || c.accuracy > 100) return;
-  const p = {lat:c.latitude, lon:c.longitude};
-  if (liveLastQ && now - liveLastQ.t < 60000 && hav(liveLastQ, p) < 150) return;
-  liveLastQ = {lat:p.lat, lon:p.lon, t:now};
-  if (!live) live = {q:[]};
-  live.q = (live.q || []).concat([[now, +p.lat.toFixed(6), +p.lon.toFixed(6), filteredAltitude != null ? Math.round(filteredAltitude) : null,
-    spdS != null ? Math.round(spdS * 10) / 10 : null, Math.round(c.accuracy)]]).slice(-500);
-  liveSave(); liveFlush();
-}
-async function liveFlush(){
-  if (!liveOn || liveBusy || !live || !(live.q || []).length || !navigator.onLine) return;
-  liveBusy = true;
-  try {
-    await liveEnsure();
-    const batch = live.q.slice(0, 200);
-    const n = await rpc('traces_live_push', {p_token:live.token, p_pts:batch});
-    if (n === -1){ live = {q:live.q}; liveSave(); liveErr = 'Lien expiré : un nouveau lien sera créé, renvoie-le.'; }
-    else { live.q = live.q.slice(batch.length); live.sent = Date.now(); liveErr = ''; liveSave(); }
-  } catch(e){ liveErr = 'Envoi en attente de réseau.'; }
-  liveBusy = false;
-  if (!$('sheet').hidden) renderLive();
-  if (live && live.q && live.q.length && !liveErr) setTimeout(liveFlush, 1000);
-}
-function liveState(s){ if (liveOn && live && live.token && navigator.onLine) rpc('traces_live_state', {p_token:live.token, p_state:s}).catch(() => {}); }
-window.addEventListener('online', () => liveFlush());
-function renderLive(){
-  seg('seg-live', liveOn ? 1 : 0);
-  const q = live && live.q ? live.q.length : 0;
-  $('live-info').textContent = !liveOn ? 'Coupé : ta position n’est envoyée à personne.'
-    : !(live && live.id) ? 'Activé : le lien sera créé dès que tu l’envoies, ou au premier point envoyé.'
-    : (live.sent ? `Dernière position envoyée à ${hm(new Date(live.sent))}.` : 'Lien prêt, aucune position envoyée pour l’instant.')
-      + (q ? ` ${q} position${q > 1 ? 's' : ''} en attente.` : '') + (liveErr ? ' ' + liveErr : '') + (watchId == null ? ' Envoi actif pendant le suivi (Démarrer).' : '');
-  $('live-share').disabled = !liveOn; $('live-new').disabled = !(live && live.id);
-}
-onSeg('seg-live', v => { liveOn = v === '1'; store.set('tvtt-live-on', v); renderLive(); if (liveOn) liveFlush(); });
-$('live-share').addEventListener('click', async () => {
-  try { await liveEnsure(); } catch(e){ toast('Pas de réseau pour créer le lien', 4000); renderLive(); return; }
-  renderLive();
-  const text = `Suis ma sortie en direct sur Traces : ${liveLink()}`;
-  try { await navigator.share({text}); }
-  catch(e){ if (e.name !== 'AbortError'){ location.href = 'sms:&body=' + encodeURIComponent(text); } }
-});
-$('live-new').addEventListener('click', async () => {
-  if (!confirm('Créer un nouveau lien ? L’ancien ne montrera plus ta position.')) return;
-  const old = live; live = {q:[]}; liveSave();
-  if (old && old.token) rpc('traces_live_stop', {p_token:old.token}).catch(() => {});
-  try { await liveEnsure(); toast('Nouveau lien prêt : envoie-le'); } catch(e){ toast('Pas de réseau : le lien sera créé plus tard'); }
-  renderLive();
-});
-
 /* ---------- Secours ---------- */
 function dms(v, pos, neg){
   const h = v < 0 ? neg : pos; v = Math.abs(v);
@@ -2533,7 +2450,7 @@ function seg(id, value){ $(id).querySelectorAll('button').forEach(b => b.setAttr
 function onSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) fn(b.dataset.v); }); }
 
 function renderMenu(){
-  renderSOS(); refreshFix(); renderLive();
+  renderSOS(); refreshFix();
   seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false);
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
   if (!SR) $('vc-hint').textContent = 'Ce navigateur ne propose pas la reconnaissance vocale. Utilise les boutons des écouteurs.';
@@ -2612,7 +2529,6 @@ function endRide(){
   const cmp = compareNow(); if (cmp) cells.push(['Dernière fois', (cmp.diff < 0 ? '−' : '+') + fr(Math.round(Math.abs(cmp.diff) / 60)), 'min']);
   if ((ride.gaps || []).length){ const gm = ride.gaps.reduce((t, g) => t + (g[1] - g[0]), 0) / 60000; cells.push(['GPS coupé', fr(Math.round(gm)), 'min']); }
   archiveRide().then(renderLog);
-  liveState('terminée');
   $('sum-stats').innerHTML = cells.map(c => `<div><span>${c[0]}</span><b>${c[1]}<small>${c[2]}</small></b></div>`).join('');
   $('sheet').hidden = true; $('summary').hidden = false;
   const b = rideLine.getBounds(); if (trackLine) b.extend(trackLine.getBounds());
