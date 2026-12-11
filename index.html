@@ -809,7 +809,7 @@ body.compact .sub{display:none}
         <li>Les petites <b>flèches</b> blanches indiquent le sens de parcours.</li>
         <li>Ton parcours réel se dessine en <b>bleu foncé</b>.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
-        <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte. Touche-le encore pour revenir au nord en haut.</li>
+        <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte (c’est le réglage par défaut, en portrait comme en paysage) ; ta position reste au centre. Touche-le encore pour revenir au nord en haut.</li>
       </ul>
     </div></details>
 
@@ -987,11 +987,12 @@ function visRect(){
 }
 function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 16], paddingBottomRight:[innerWidth - v.r + 16, innerHeight - v.b + 16]}; }
 let followZoom = +store.get('tvtt-fzoom', 17) || 17;          // zoom du suivi, mémorisé
-function showAt(ll, zoom){
+function showAt(ll, zoom, instant){
   if (zoom != null && zoom !== map.getZoom()) map.setView(ll, zoom, {animate:false});
   const v = visRect(), P = L.point((v.l + v.r) / 2, (v.t + v.b) / 2), C = map.getSize().divideBy(2);
   const pt = map.latLngToContainerPoint(ll);
-  map.panTo(map.containerPointToLatLng(C.add(pt.subtract(P))), {animate:true, duration:.5});
+  if (pt.distanceTo(P) < 1) return;
+  map.panTo(map.containerPointToLatLng(C.add(pt.subtract(P))), instant ? {animate:false} : {animate:true, duration:.5});
 }
 
 /* ---------- Trace ---------- */
@@ -1603,7 +1604,9 @@ function voiceEvents(n, off){
 }
 
 /* ---------- Orientation de la carte (sens de marche en haut) ---------- */
-let headUp = store.get('tvtt-headup', '0') === '1', compassHdg = null, gpsHdg = null, bearingCur = 0, lastApply = 0, orientOn = false;
+// Par défaut (et une fois pour tous les anciens réglages) : sens de marche en haut
+if (store.get('tvtt-headup-v2', '') !== '1'){ store.set('tvtt-headup', '1'); store.set('tvtt-headup-v2', '1'); }
+let headUp = store.get('tvtt-headup', '1') === '1', compassHdg = null, gpsHdg = null, bearingCur = 0, lastApply = 0, orientOn = false;
 map.on('rotate', () => {
   const b = map.getBearing();
   document.documentElement.style.setProperty('--mb', b + 'deg');
@@ -1617,13 +1620,18 @@ function applyBearing(target, now){
   if (Math.abs(d) < 2) return;
   bearingCur = (bearingCur + d * (now ? 1 : 0.5) + 360) % 360;
   map.setBearing(bearingCur);
+  // La carte tourne autour du centre de l'écran : on remet aussitôt ma position au centre de la zone visible
+  if (follow && meMarker) showAt(meMarker.getLatLng(), null, true);
 }
+// Angle de l'écran (portrait 0, paysage ±90) : la boussole donne le cap du haut du téléphone, on veut celui du haut de l'écran
+let compassRaw = null;
+const scrAng = () => typeof window.orientation === 'number' ? window.orientation : (screen.orientation ? screen.orientation.angle : 0);
 function onOrient(e){
   let h = e.webkitCompassHeading;
   if (h == null && e.absolute && e.alpha != null) h = 360 - e.alpha;
   if (h == null) return;
-  const ang = typeof window.orientation === 'number' ? window.orientation : (screen.orientation ? screen.orientation.angle : 0);
-  compassHdg = (h + ang + 360) % 360;
+  compassRaw = h;
+  compassHdg = (h + scrAng() + 360) % 360;
   if (headUp && gpsHdg == null) applyBearing(-compassHdg);
   updateArrow();
 }
@@ -1641,7 +1649,7 @@ function setHeadUp(on){
   headUp = on; store.set('tvtt-headup', on ? '1' : '0');
   $('compass').classList.toggle('on', on);
   if (on){ enableCompass(); toast('Carte orientée dans ton sens de marche'); }
-  else { bearingCur = 0; map.setBearing(0); toast('Carte nord en haut'); }
+  else { bearingCur = 0; map.setBearing(0); if (follow && meMarker) showAt(meMarker.getLatLng(), null, true); toast('Carte nord en haut'); }
 }
 $('compass').addEventListener('click', () => setHeadUp(!headUp));
 function updateArrow(){
@@ -2918,7 +2926,13 @@ function layout(){
   drawProfile(lastAlong);
 }
 window.addEventListener('resize', layout);
-window.addEventListener('orientationchange', () => setTimeout(() => { layout(); map.invalidateSize(); if (follow && meMarker) showAt(meMarker.getLatLng()); }, 300));
+window.addEventListener('orientationchange', () => setTimeout(() => {
+  layout(); map.invalidateSize();
+  if (compassRaw != null) compassHdg = (compassRaw + scrAng() + 360) % 360;
+  if (headUp){ const h = gpsHdg ?? compassHdg; if (h != null) applyBearing(-h, true); }
+  updateArrow();
+  if (follow && meMarker) showAt(meMarker.getLatLng(), null, true);
+}, 300));
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { drawTrack(); layout(); });
 
 /* ---------- Démarrage ---------- */
