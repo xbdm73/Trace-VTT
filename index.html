@@ -494,7 +494,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 11 décembre 2026 (n° 3)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 11 décembre 2026 (n° 4)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -1734,6 +1734,8 @@ const rideLine = {                                             // les deux ligne
   setLatLngs(a){ rideCase.setLatLngs(a); rideDots.setLatLngs(a); },
   getBounds(){ return rideDots.getBounds(); }
 };
+// Redessine la ligne de la sortie d'après les points réellement enregistrés
+const redrawRide = () => rideLine.setLatLngs(ride.pts.map(p => [p.lat, p.lon]));
 function rideAdd(c, t){
   if (c.accuracy > 35) return;
   if (Date.now() - t > 10000) return;                          // position en cache, pas une mesure fraîche
@@ -2051,6 +2053,7 @@ function start(){
     }
   }
   gpsT = null; ride.act = ride.pts.length ? (ride.act || act) : act;
+  $('summary').hidden = true; redrawRide();                    // plus de reste de la sortie précédente sur la carte
   watchId = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   $('go').textContent = 'Pause'; $('go').classList.add('running');
   requestWake();
@@ -2524,7 +2527,7 @@ $('wx-reload').addEventListener('click', () => loadWeather(true));
 $('rec-end').addEventListener('click', endRide);
 let endedRide = null;                                          // sortie terminée, gardée pour l'export depuis le résumé
 $('sum-export').addEventListener('click', () => exportRide(endedRide));
-$('sum-close').addEventListener('click', () => { $('summary').hidden = true; if (!ride.pts.length) rideLine.setLatLngs([]); });
+$('sum-close').addEventListener('click', () => { $('summary').hidden = true; redrawRide(); });
 onSeg('seg-trans', v => { document.body.classList.toggle('trans', v === '1'); store.set('tvtt-trans', v); renderMenu(); });
 onSeg('seg-compact', v => { document.body.classList.toggle('compact', v === '1'); store.set('tvtt-compact', v); layout(); renderMenu(); });
 onSeg('seg-zone', v => { dlZone = v; renderOffline(); });
@@ -2534,7 +2537,12 @@ onSeg('seg-detail', v => { dlDetail = v; renderOffline(); });
 function endRide(){
   if (watchId != null) stop();
   saveRide();
-  if (ride.pts.length < 2){ toast('Aucune sortie enregistrée pour l’instant'); return; }
+  if (ride.pts.length < 2){
+    // Sortie déjà terminée : on remontre son résumé au lieu d'un message trompeur
+    if (endedRide){ $('sheet').hidden = true; $('summary').hidden = false; toast('Cette sortie est déjà terminée', 3500); }
+    else toast('Aucune sortie enregistrée pour l’instant');
+    return;
+  }
   const tot = (ride.pts[ride.pts.length - 1].t - ride.pts[0].t) / 3600000;
   const avg = ride.moving > 60 ? ride.dist / ride.moving * 3.6 : 0;
   const cells = [
