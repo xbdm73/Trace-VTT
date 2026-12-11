@@ -1867,17 +1867,18 @@ function cmpText(c, spoken){
   const m = Math.round(d / 60), t = m >= 60 ? dur(m / 60) : `${m} min`, ts = m >= 60 ? `${Math.floor(m / 60)} heure ${m % 60}` : `${m} minute${m > 1 ? 's' : ''}`;
   return `${spoken ? ts : t} ${c.diff < 0 ? 'd’avance' : 'de retard'} sur le ${when}`;
 }
-async function exportRide(){
+async function exportRide(snap){
   saveRide();
-  const fname = `sortie-${new Date(ride.start).toISOString().slice(0, 10)}.gpx`;
-  const file = new File([rideGPX()], fname, {type:'application/gpx+xml'});
+  const src = snap && snap.gpx ? snap : {gpx:rideGPX(), start:ride.start};
+  const fname = `sortie-${new Date(src.start).toISOString().slice(0, 10)}.gpx`;
+  const file = new File([src.gpx], fname, {type:'application/gpx+xml'});
   if (navigator.canShare && navigator.canShare({files:[file]})){
     try { await navigator.share({files:[file], title:fname}); return; } catch(e){ if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
-$('rec-export').addEventListener('click', exportRide);
+$('rec-export').addEventListener('click', () => exportRide());
 // Revenir sur mes pas : la sortie en cours devient une trace à suivre en sens inverse,
 // avec « Reste » jusqu'au départ, alerte hors trace et ligne de retour comme pour un GPX.
 $('rec-back').addEventListener('click', async () => {
@@ -1900,8 +1901,14 @@ $('rec-back').addEventListener('click', async () => {
 $('rec-reset').addEventListener('click', async () => {
   if (ride.pts.length > 1 && !confirm('Commencer une nouvelle sortie ? La sortie actuelle est rangée dans le carnet.')) return;
   await archiveRide();
-  ride = newRide(); gpsT = null; loadCmpRef(); renderLog(); motionCandidate = null; filteredAltitude = null; altWin = []; saveRide(); rideLine.setLatLngs([]); vmax = 0; $('vmax').textContent = '0'; renderRide(); if (!T) showFree();
+  resetRide();
 });
+// Repart d'une sortie vierge (la précédente doit déjà être rangée dans le carnet)
+function resetRide(keepLine){
+  ride = newRide(); gpsT = null; loadCmpRef(); renderLog(); motionCandidate = null; filteredAltitude = null; altWin = []; saveRide();
+  if (!keepLine) rideLine.setLatLngs([]);
+  vmax = 0; $('vmax').textContent = '0'; renderRide(); if (!T) showFree();
+}
 
 /* ---------- Pente du terrain sous les pieds (ski) ---------- */
 const terrain = {val:null, cls:null, asp:null, src:'', t:0, at:null, busy:false, told:0, steepT:0, aheadT:0, aheadA:null, ahead:new Set()};
@@ -2514,8 +2521,9 @@ onSeg('seg-media', v => { mediaOn = v === '1'; store.set('tvtt-media', v); if (m
 $('voice-test').addEventListener('click', () => say('Montée dans 500 mètres : 300 mètres de dénivelé sur 2 kilomètres', true));
 $('wx-reload').addEventListener('click', () => loadWeather(true));
 $('rec-end').addEventListener('click', endRide);
-$('sum-export').addEventListener('click', exportRide);
-$('sum-close').addEventListener('click', () => { $('summary').hidden = true; });
+let endedRide = null;                                          // sortie terminée, gardée pour l'export depuis le résumé
+$('sum-export').addEventListener('click', () => exportRide(endedRide));
+$('sum-close').addEventListener('click', () => { $('summary').hidden = true; if (!ride.pts.length) rideLine.setLatLngs([]); });
 onSeg('seg-trans', v => { document.body.classList.toggle('trans', v === '1'); store.set('tvtt-trans', v); renderMenu(); });
 onSeg('seg-compact', v => { document.body.classList.toggle('compact', v === '1'); store.set('tvtt-compact', v); layout(); renderMenu(); });
 onSeg('seg-zone', v => { dlZone = v; renderOffline(); });
@@ -2536,12 +2544,15 @@ function endRide(){
   if (T && ride.trackId && trackRec && ride.trackId === trackRec.id) cells.push(['Trace suivie', fr(Math.min(100, Math.round((ride.maxAlong || 0) / T.total * 100))), '%']);
   const cmp = compareNow(); if (cmp) cells.push(['Dernière fois', (cmp.diff < 0 ? '−' : '+') + fr(Math.round(Math.abs(cmp.diff) / 60)), 'min']);
   if ((ride.gaps || []).length){ const gm = ride.gaps.reduce((t, g) => t + (g[1] - g[0]), 0) / 60000; cells.push(['GPS coupé', fr(Math.round(gm)), 'min']); }
-  archiveRide().then(renderLog);
+  // La sortie est rangée dans le carnet puis effacée : « Ma sortie » repart à zéro
+  endedRide = {gpx:rideGPX(), start:ride.start};
+  const sayTxt = `Sortie terminée. ${fr(ride.dist / 1000, 1)} kilomètres, ${Math.round(ride.up)} mètres de dénivelé.`;
+  archiveRide().then(() => resetRide(true));
   $('sum-stats').innerHTML = cells.map(c => `<div><span>${c[0]}</span><b>${c[1]}<small>${c[2]}</small></b></div>`).join('');
   $('sheet').hidden = true; $('summary').hidden = false;
   const b = rideLine.getBounds(); if (trackLine) b.extend(trackLine.getBounds());
   if (b.isValid()){ follow = false; map.fitBounds(b, fitPad()); }
-  say(`Sortie terminée. ${fr(ride.dist / 1000, 1)} kilomètres, ${Math.round(ride.up)} mètres de dénivelé.`);
+  say(sayTxt);
 }
 
 /* ---------- Météo (Open-Meteo) ---------- */
