@@ -1,5 +1,5 @@
 // Trace VTT : fonctionnement hors réseau
-const SHELL = 'tvtt-shell-v10';
+const SHELL = 'tvtt-shell-v11';
 const TILES = 'tvtt-tiles';
 const TILE_HOSTS = ['tile.opentopomap.org', 'data.geopf.fr', 'wmts.geo.admin.ch', 'tile.openstreetmap.org', 'mapsref.brgm.fr'];
 const LIBS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -36,7 +36,7 @@ self.addEventListener('fetch', e => {
 
   // Page : réseau d'abord (pour les mises à jour), cache si pas de réseau
   if (req.mode === 'navigate'){
-    e.respondWith(fetch(req).then(r => {
+    e.respondWith(fetch(req, {cache:'no-cache'}).then(r => {   // no-cache : jamais l'ancienne page gardée par Safari
       const copy = r.clone(); caches.open(SHELL).then(c => c.put(req, copy)); return r;
     }).catch(() => caches.match(req, {ignoreSearch:true})
       .then(r => r || caches.match(new URL('index.html', self.registration.scope).href))
