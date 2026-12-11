@@ -494,7 +494,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 11 décembre 2026 (n° 4)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 11 décembre 2026 (n° 5)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -1257,13 +1257,18 @@ $('file1').addEventListener('change', onFile);
 $('file2').addEventListener('change', onFile);
 $('nogpx').addEventListener('click', () => { $('welcome').hidden = true; setFreeMode(true); toast('Appuie sur Démarrer pour enregistrer ton parcours', 4000); });
 $('notrack').addEventListener('click', () => {
+  unloadTrack();
+  $('sheet').hidden = true; toast('Sans trace : ton parcours s’enregistre avec Démarrer', 4000);
+});
+// Retire la trace GPX de la carte (elle reste dans la bibliothèque)
+function unloadTrack(){
   T = null; trackRec = null; trackLine = null; lastAlong = null; lastIdx = null;
   trackGroup.clearLayers(); wptLayer.clearLayers(); if (rejoinLine) rejoinLine.setLatLngs([]);
   $('offtrack').classList.remove('on');
   store.set('tvtt-cur', 'none');
   setFreeMode(true); drawProfile(null);
-  $('sheet').hidden = true; toast('Sans trace : ton parcours s’enregistre avec Démarrer', 4000);
-});
+  if (typeof updateNav === 'function') try { updateNav(null); } catch(e){}
+}
 $('rev').addEventListener('click', () => {
   if (!trackRec) return;
   const k = 'tvtt-rev-' + trackRec.id;
@@ -2561,6 +2566,7 @@ function endRide(){
   $('sheet').hidden = true; $('summary').hidden = false;
   const b = rideLine.getBounds(); if (trackLine) b.extend(trackLine.getBounds());
   if (b.isValid()){ follow = false; map.fitBounds(b, fitPad()); }
+  if (T) unloadTrack();                                         // la trace GPX quitte la carte (reste dans la bibliothèque)
   say(sayTxt);
 }
 

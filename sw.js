@@ -1,5 +1,5 @@
 // Trace VTT : fonctionnement hors réseau
-const SHELL = 'tvtt-shell-v12';
+const SHELL = 'tvtt-shell-v13';
 const TILES = 'tvtt-tiles';
 const TILE_HOSTS = ['tile.opentopomap.org', 'data.geopf.fr', 'wmts.geo.admin.ch', 'tile.openstreetmap.org', 'mapsref.brgm.fr'];
 const LIBS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
