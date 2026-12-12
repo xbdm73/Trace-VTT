@@ -55,6 +55,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var
 #s-slope .tag{display:block;font-weight:600}
 #s-slope .tag.risk{color:var(--warn);font-weight:700}
 body.ski #s-slope{display:flex} body.ski #s-spd{display:none}
+#ps-box{display:none} body.ski #ps-box{display:block}
 .slopes{mix-blend-mode:multiply}
 #s-alt{grid-area:alt}
 #s-rest{grid-area:rest}
@@ -476,6 +477,12 @@ body.compact .sub{display:none}
     <h3>Météo</h3>
     <div id="wx"><p class="hint">Ouverture du menu…</p></div>
     <button id="wx-reload" style="width:100%;margin-top:8px">Actualiser la météo</button>
+    <div id="ps-box">
+      <h3>Prévisions de neige</h3>
+      <label class="field">Station<select id="ps-resort"></select></label>
+      <a class="filebtn" id="ps-link" href="https://www.predictsnow.app/resort/areches-beaufort" target="_blank" rel="noopener" style="width:100%">Neige à 5 jours sur PredictSnow</a>
+      <p class="hint" id="ps-hint" style="margin-top:6px">Cumuls de neige prévus au sommet de la station, en anglais. Il faut du réseau.</p>
+    </div>
 
     <h3>Mes traces</h3>
     <div class="row">
@@ -854,6 +861,7 @@ body.compact .sub{display:none}
 
     <details><summary>12. Météo</summary><div class="body">
       <p>Dans le Menu : prévisions de 2 h en 2 h au départ et au sommet de la trace, avec la pluie, le vent et ses rafales, et l’isotherme 0 °C en ski. Les valeurs à surveiller sont en rouge. Il faut du réseau.</p>
+      <p>En ski, <b>Prévisions de neige</b> ouvre la page PredictSnow de la station la plus proche du départ de la trace (ou de ta position) : cumuls de neige à 5 jours au sommet de la station. Tu peux choisir une autre station dans la liste. Ce sont des prévisions pour des domaines skiables, pas pour ton itinéraire.</p>
     </div></details>
 
     <details><summary>13. Secours</summary><div class="body">
@@ -2475,7 +2483,7 @@ function onSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.targe
 
 function renderMenu(){
   renderSOS(); refreshFix();
-  seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false);
+  seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS();
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
   if (!SR) $('vc-hint').textContent = 'Ce navigateur ne propose pas la reconnaissance vocale. Utilise les boutons des écouteurs.';
   else if (vc.err && typeof vc.err === 'string' && vc.err.length > 20) $('vc-hint').textContent = vc.err;
@@ -2612,6 +2620,71 @@ function renderWx(){
   $('wx').innerHTML = `<table class="wx"><tr><th>Heure</th><th>Temp.</th><th>Pluie</th><th>Vent</th>${ski ? '<th>Iso 0°</th>' : ''}</tr>${rows}</table><p class="hint" style="margin-top:6px">${legend} Source Open-Meteo, mise à jour à ${hm(new Date(wx.t))}.</p>`;
 }
 
+
+/* ---------- Prévisions de neige (PredictSnow, lien vers la station la plus proche) ---------- */
+// PredictSnow n'a pas d'API publique et interdit la reprise de ses données : on ouvre sa page de station.
+const PS_RESORTS = [
+  ['alpe-d-huez-grand-domaine','Alpe d’Huez',45.092,6.069],['areches-beaufort','Arêches-Beaufort',45.687,6.567],['aussois','Aussois',45.227,6.742],
+  ['auron','Auron',44.226,6.931],['bonneval-sur-arc','Bonneval-sur-Arc',45.372,7.046],['chamonix-aiguille-du-midi','Chamonix, Aiguille du Midi',45.879,6.887],
+  ['chamonix-brevent-flegere','Chamonix, Brévent-Flégère',45.930,6.860],['chamonix-grands-montets','Chamonix, Grands Montets',45.975,6.928],
+  ['devoluy','Dévoluy',44.632,5.917],['espace-diamant','Espace Diamant (Les Saisies)',45.760,6.530],['espace-killy-tignes','Tignes',45.468,6.906],
+  ['espace-killy-val-d-isere','Val d’Isère',45.448,6.980],['espace-lumiere-pra-loup-val-d-allos','Pra-Loup, Val d’Allos',44.367,6.603],
+  ['evasion-mont-blanc-les-contamines','Les Contamines',45.821,6.727],['evasion-mont-blanc-megeve-saint-gervais','Megève, Saint-Gervais',45.857,6.617],
+  ['foret-blanche-vars-risoul','Vars, Risoul',44.590,6.670],['galibier-thabor','Valloire, Valmeinier',45.154,6.474],['isola-2000','Isola 2000',44.188,7.157],
+  ['la-clusaz','La Clusaz',45.905,6.425],['la-grave','La Grave',45.045,6.306],['la-norma','La Norma',45.196,6.700],['la-rosiere','La Rosière',45.627,6.851],
+  ['le-grand-bornand','Le Grand-Bornand',45.942,6.428],['le-grand-domaine-valmorel','Valmorel',45.461,6.443],['le-grand-massif','Grand Massif (Flaine)',46.006,6.689],
+  ['le-sauze','Le Sauze',44.370,6.680],['les-2-alpes','Les 2 Alpes',45.007,6.124],['les-3-vallees-courchevel','Courchevel',45.415,6.634],
+  ['les-3-vallees-les-menuires','Les Menuires',45.323,6.538],['les-3-vallees-meribel','Méribel',45.396,6.566],['les-3-vallees-val-thorens-orelle','Val Thorens, Orelle',45.298,6.580],
+  ['les-7-laux','Les 7 Laux',45.255,5.995],['les-orres','Les Orres',44.497,6.552],['les-sybelles','Les Sybelles',45.236,6.264],['montclar','Montclar',44.405,6.335],
+  ['montgenevre-voie-lactee','Montgenèvre',44.931,6.723],['paradiski-la-plagne','La Plagne',45.507,6.677],['paradiski-les-arcs','Les Arcs',45.572,6.807],
+  ['portes-du-soleil-avoriaz','Avoriaz',46.191,6.773],['portes-du-soleil-chatel','Châtel',46.268,6.840],['portes-du-soleil-morzine-les-gets','Morzine, Les Gets',46.180,6.708],
+  ['puy-saint-vincent','Puy-Saint-Vincent',44.820,6.480],['sainte-foy-tarentaise','Sainte-Foy-Tarentaise',45.585,6.885],['serre-chevalier','Serre Chevalier',44.940,6.560],
+  ['val-cenis','Val Cenis',45.280,6.900],['valfrejus','Valfréjus',45.164,6.656],
+  ['4-vallees-nendaz-veysonnaz-thyon','Nendaz, Veysonnaz, Thyon',46.186,7.300],['4-vallees-verbier','Verbier',46.096,7.228],
+  ['adelboden-lenk-adelboden-lenk','Adelboden-Lenk',46.490,7.560],['aletsch-arena-aletsch-arena','Aletsch Arena',46.380,8.070],
+  ['andermatt-sedrun-andermatt-sedrun','Andermatt-Sedrun',46.635,8.594],['arosa-lenzerheide-arosa-lenzerheide','Arosa Lenzerheide',46.750,9.600],
+  ['crans-montana-crans-montana','Crans-Montana',46.311,7.481],['davos-klosters-jakobshorn','Davos, Jakobshorn',46.780,9.850],
+  ['davos-klosters-parsenn-gotschna','Davos Klosters, Parsenn',46.820,9.820],['engelberg-titlis-engelberg-titlis','Engelberg-Titlis',46.820,8.400],
+  ['flumserberg-flumserberg','Flumserberg',47.090,9.270],['grimentz-zinal-grimentz-zinal','Grimentz-Zinal',46.180,7.580],
+  ['jungfrau-grindelwald-first','Grindelwald-First',46.660,8.060],['jungfrau-kleine-scheidegg-maennlichen','Kleine Scheidegg, Männlichen',46.590,7.960],
+  ['jungfrau-muerren-schilthorn','Mürren-Schilthorn',46.560,7.890],['laax-laax-flims-falera','Laax, Flims, Falera',46.820,9.240],
+  ['meiringen-hasliberg-meiringen-hasliberg','Meiringen-Hasliberg',46.740,8.200],['portes-du-soleil-champery-les-crosets-morgins-ch','Champéry, Morgins',46.180,6.870],
+  ['saas-fee-saas-fee','Saas-Fee',46.108,7.928],['scuol-scuol-motta-naluns','Scuol',46.800,10.290],['st-moritz-corvatsch','St. Moritz, Corvatsch',46.430,9.800],
+  ['st-moritz-corviglia','St. Moritz, Corviglia',46.500,9.820],['zermatt-cervinia-zermatt','Zermatt',46.020,7.750],
+  ['3-zinnen-dolomites','Tre Cime Dolomiti',46.700,12.350],['adamello-ski-tonale-ponte-di-legno','Tonale, Ponte di Legno',46.260,10.580],
+  ['alpe-cermis','Alpe Cermis',46.280,11.470],['aprica','Aprica',46.150,10.150],['bardonecchia','Bardonecchia',45.080,6.700],['bormio','Bormio',46.470,10.370],
+  ['civetta','Civetta',46.400,12.030],['cortina-d-ampezzo','Cortina d’Ampezzo',46.540,12.140],['courmayeur','Courmayeur',45.790,6.970],
+  ['dolomiti-superski-sella-ronda-alta-badia','Alta Badia',46.560,11.880],['dolomiti-superski-sella-ronda-arabba-marmolada','Arabba, Marmolada',46.500,11.870],
+  ['dolomiti-superski-sella-ronda-val-di-fassa-canazei-campitello','Val di Fassa',46.480,11.770],['dolomiti-superski-sella-ronda-val-gardena','Val Gardena',46.560,11.720],
+  ['espace-san-bernardo-la-thuile','La Thuile',45.710,6.950],['kanin-sella-nevea','Sella Nevea',46.390,13.480],['kronplatz','Kronplatz',46.740,11.950],
+  ['livigno','Livigno',46.540,10.140],['monte-zoncolan','Monte Zoncolan',46.500,12.930],['monterosa-ski-alagna','Alagna',45.850,7.940],
+  ['monterosa-ski-champoluc-ayas','Champoluc',45.830,7.730],['monterosa-ski-gressoney','Gressoney',45.800,7.830],['paganella','Paganella',46.150,11.030],
+  ['pila','Pila',45.700,7.310],['riserva-bianca-limone','Limone Piemonte',44.200,7.570],['san-martino-di-castrozza','San Martino di Castrozza',46.260,11.800],
+  ['santa-caterina-valfurva','Santa Caterina Valfurva',46.410,10.500],['schnalstal-glacier','Glacier du Val Senales',46.750,10.800],
+  ['skiarea-campiglio-folgarida-marilleva','Folgarida, Marilleva',46.300,10.850],['skiarea-campiglio-madonna-di-campiglio','Madonna di Campiglio',46.230,10.830],
+  ['skiarea-campiglio-pinzolo','Pinzolo',46.160,10.760],['sulden','Solda',46.520,10.590],['via-lattea-sansicario-cesana-claviere','Sansicario, Cesana, Claviere',44.950,6.800],
+  ['via-lattea-sauze-d-oulx','Sauze d’Oulx',45.030,6.860],['via-lattea-sestriere','Sestriere',44.960,6.880],['zermatt-cervinia-cervinia-valtournenche','Cervinia, Valtournenche',45.930,7.630]
+].map(([slug, name, lat, lon]) => ({slug, name, lat, lon}));
+let psChoice = '', psRef = '';
+function psPoint(){
+  if (T) return T.pts[0];
+  return lastFix || null;
+}
+function renderPS(){
+  const sel = $('ps-resort'), ref = psPoint();
+  const key = ref ? ref.lat.toFixed(2) + ',' + ref.lon.toFixed(2) : '';
+  if (key !== psRef){ psRef = key; psChoice = ''; }
+  const list = ref ? PS_RESORTS.map(r => ({...r, d:hav(ref, r)})).sort((a, b) => a.d - b.d)
+    : PS_RESORTS.slice().sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const pick = psChoice || (ref ? list[0].slug : 'areches-beaufort');
+  sel.innerHTML = list.map(r => `<option value="${r.slug}"${r.slug === pick ? ' selected' : ''}>${r.name}${ref ? ' – ' + km(r.d) : ''}</option>`).join('');
+  $('ps-link').href = 'https://www.predictsnow.app/resort/' + pick;
+  const far = ref && !psChoice && list[0].d > 40000;
+  $('ps-hint').textContent = (ref ? (psChoice ? '' : 'Station la plus proche ' + (T ? 'du départ de la trace' : 'de ta position') + '. ') : 'Charge une trace ou lance le suivi pour choisir la station la plus proche. ')
+    + (far ? 'Aucune station suivie à moins de 40 km : la prévision peut être peu représentative. ' : '')
+    + 'Cumuls de neige prévus au sommet de la station, en anglais. Il faut du réseau.';
+}
+$('ps-resort').addEventListener('change', e => { psChoice = e.target.value; renderPS(); });
 
 /* ---------- Bulletin d'avalanche (Météo-France, API DPBRA) ---------- */
 const MF_API = 'https://public-api.meteofrance.fr/public/DPBRA/v1/';
