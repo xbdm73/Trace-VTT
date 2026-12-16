@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 10)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 11)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -803,7 +803,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi. Pendant le suivi, pincer pour zoomer garde ta position au centre, et ce zoom est retenu pour la suite.</li>
+        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi. Pendant le suivi, pincer pour zoomer garde ta position en bas de l’écran, et ce zoom est retenu pour la suite.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -998,9 +998,12 @@ function visRect(){
 function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 16], paddingBottomRight:[innerWidth - v.r + 16, innerHeight - v.b + 16]}; }
 const FZ_MIN = 12;                                               // en dessous, la carte n'est plus utilisable pour suivre
 let followZoom = Math.max(FZ_MIN, +store.get('tvtt-fzoom', 17) || 17);   // zoom du suivi, mémorisé
+// Ma position : en bas de la zone visible (80 % de sa hauteur), pour voir loin devant
+const ME_Y = 0.8;
+const meAnchor = v => L.point((v.l + v.r) / 2, v.t + (v.b - v.t) * ME_Y);
 function showAt(ll, zoom, instant){
   if (zoom != null && zoom !== map.getZoom()) map.setView(ll, zoom, {animate:false});
-  const v = visRect(), P = L.point((v.l + v.r) / 2, (v.t + v.b) / 2), C = map.getSize().divideBy(2);
+  const v = visRect(), P = meAnchor(v), C = map.getSize().divideBy(2);
   const pt = map.latLngToContainerPoint(ll);
   if (pt.distanceTo(P) < 1) return;
   map.panTo(map.containerPointToLatLng(C.add(pt.subtract(P))), instant ? {animate:false} : {animate:true, duration:.5});
@@ -2124,12 +2127,12 @@ function resetFollow(ll){
   if (headUp){ const h = curHdg(); if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
   showAt(ll, null, true);
 }
-// En avançant : zoom réglé pour voir 500 m devant moi (de ma position, au centre, jusqu'au haut de la carte)
+// En avançant : zoom réglé pour voir 500 m devant moi (de ma position, en bas, jusqu'au haut de la carte)
 let autoZoomOn = false;
 function aheadZoom(lat){
-  const v = visRect(), half = (v.b - v.t) / 2;
-  if (half < 50) return null;
-  const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * half / 500);
+  const v = visRect(), ahead = (v.b - v.t) * ME_Y;
+  if (ahead < 50) return null;
+  const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * ahead / 500);
   return Math.max(FZ_MIN, Math.min(map.getMaxZoom() || 18, Math.round(z * 4) / 4));
 }
 // Ma position sur la carte : pastille, sens de marche en haut, carte centrée sur moi
