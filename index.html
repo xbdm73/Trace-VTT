@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 11 décembre 2026 (n° 5)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 6)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -803,7 +803,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Pendant le suivi, pincer pour zoomer garde ta position au centre, et ce zoom est retenu pour la suite.</li>
+        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Pendant le suivi, pincer pour zoomer garde ta position au centre, et ce zoom est retenu pour la suite.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -927,6 +927,7 @@ function hav(a, b){
 }
 const km = d => d < 1000 ? `${fr(Math.round(d / 10) * 10)} m` : `${fr(d / 1000, 1)} km`;
 const hm = d => `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+const hms = sec => { sec = Math.max(0, Math.round(sec)); const H = Math.floor(sec / 3600), M = Math.floor(sec % 3600 / 60), S = sec % 60; return `${H}:${String(M).padStart(2, '0')}:${String(S).padStart(2, '0')}`; };
 function dur(h){ let H = Math.floor(h), M = Math.round((h - H) * 60); if (M === 60){ H++; M = 0; } return H ? `${H} h ${String(M).padStart(2, '0')}` : `${M} min`; }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -1621,6 +1622,8 @@ function voiceEvents(n, off){
 /* ---------- Orientation de la carte (sens de marche en haut) ---------- */
 // Par défaut (et une fois pour tous les anciens réglages) : sens de marche en haut
 if (store.get('tvtt-headup-v2', '') !== '1'){ store.set('tvtt-headup', '1'); store.set('tvtt-headup-v2', '1'); }
+let moveHdg = null, moveRef = null;
+const curHdg = () => gpsHdg ?? compassHdg ?? moveHdg;
 let headUp = store.get('tvtt-headup', '1') === '1', compassHdg = null, gpsHdg = null, bearingCur = 0, lastApply = 0, orientOn = false;
 map.on('rotate', () => {
   const b = map.getBearing();
@@ -1670,7 +1673,7 @@ $('compass').addEventListener('click', () => setHeadUp(!headUp));
 function updateArrow(){
   const arrow = meMarker && meMarker.getElement() && meMarker.getElement().querySelector('.me-arrow');
   if (!arrow) return;
-  const h = gpsHdg ?? compassHdg;
+  const h = curHdg();
   if (h == null){ arrow.style.display = 'none'; return; }
   arrow.style.display = 'block'; arrow.style.transform = `rotate(calc(${h}deg + var(--mb,0deg)))`;
 }
@@ -1696,15 +1699,14 @@ function setFreeMode(on){
     $('tname').textContent = 'Sans trace';
     $('tmeta').textContent = 'export GPX : Menu';
     showFree();
-    if (!meMarker && 'geolocation' in navigator) navigator.geolocation.getCurrentPosition(p => {
-      if (!meMarker && follow) map.setView([p.coords.latitude, p.coords.longitude], followZoom, {animate:false});
-    }, () => {}, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
+    follow = true; $('center').classList.remove('hot');
+    if (meMarker) resetFollow(meMarker.getLatLng());
+    viewOn();
   }
 }
 function showFree(){
-  const m = Math.round(ride.moving / 60);
   $('rest').textContent = fr(ride.dist / 1000, ride.dist < 10000 ? 2 : 1);
-  $('done').textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  $('done').textContent = hms(ride.moving);
   $('uprest').textContent = fr(Math.round(ride.up));
   fitVals();
 }
@@ -1789,7 +1791,7 @@ function renderRide(){
   const n = ride.pts.length;
   $('rec-info').textContent = n < 2
     ? 'L’enregistrement démarre avec le suivi.'
-    : `Depuis le ${new Date(ride.start).toLocaleDateString('fr-FR')} à ${hm(new Date(ride.start))} : ${km(ride.dist)}, D+ ${fr(Math.round(ride.up))} m, ${dur(ride.moving / 3600)} en mouvement.`;
+    : `Depuis le ${new Date(ride.start).toLocaleDateString('fr-FR')} à ${hm(new Date(ride.start))} : ${km(ride.dist)}, D+ ${fr(Math.round(ride.up))} m, ${hms(ride.moving)} en mouvement.`;
   $('rec-export').disabled = n < 2;
 }
 function rideGPX(r = ride){
@@ -1821,7 +1823,7 @@ async function renderLog(){
   const cards = Object.keys(ACTS).map(a => {
     const season = sum(list.filter(r => r.act === a && r.start >= s0)), year = sum(list.filter(r => r.act === a && r.start >= y0));
     if (!season.n && !year.n) return '';
-    const l = t => `${t.n} sortie${t.n > 1 ? 's' : ''}, ${fr(t.d / 1000, t.d < 10000 ? 1 : 0)} km, D+ ${fr(Math.round(t.up))} m, ${dur(t.h)}`;
+    const l = t => `${t.n} sortie${t.n > 1 ? 's' : ''}, ${fr(t.d / 1000, t.d < 10000 ? 1 : 0)} km, D+ ${fr(Math.round(t.up))} m, ${hms(t.h * 3600)}`;
     return `<div><b>${ACTS[a].name}</b><span>Saison : ${l(season)}</span><span>${now.getFullYear()} : ${l(year)}</span></div>`;
   }).join('');
   $('log-tot').innerHTML = cards || '<p class="hint" style="grid-column:1/-1">Tes sorties terminées se rangent ici, avec les totaux de la saison (depuis le 1er septembre) et de l’année.</p>';
@@ -1830,7 +1832,7 @@ async function renderLog(){
     const row = document.createElement('div'); row.className = 'logrow';
     const d = new Date(r.start);
     row.innerHTML = `<div class="lt">${d.toLocaleDateString('fr-FR', {weekday:'short', day:'numeric', month:'short'})}, ${actName(r.act)}</div>
-      <div class="lm">${fr(r.dist / 1000, 1)} km, D+ ${fr(Math.round(r.up))} m, ${dur(r.moving / 3600)} en mouvement${r.trackName ? ', ' + esc(r.trackName) : ''}</div>
+      <div class="lm">${fr(r.dist / 1000, 1)} km, D+ ${fr(Math.round(r.up))} m, ${hms(r.moving)} en mouvement${r.trackName ? ', ' + esc(r.trackName) : ''}</div>
       <div class="lb"><button data-a="exp">Exporter</button><button data-a="follow">Suivre</button><button class="danger" data-a="del" aria-label="Supprimer">✕</button></div>`;
     row.querySelector('[data-a=exp]').onclick = () => shareGPX(r.gpx, `sortie-${d.toISOString().slice(0, 10)}.gpx`);
     row.querySelector('[data-a=follow]').onclick = async () => {
@@ -2071,6 +2073,7 @@ function start(){
   }
   gpsT = null; ride.act = ride.pts.length ? (ride.act || act) : act;
   $('summary').hidden = true; redrawRide();                    // plus de reste de la sortie précédente sur la carte
+  viewOff();
   watchId = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   $('go').textContent = 'Pause'; $('go').classList.add('running');
   requestWake();
@@ -2087,6 +2090,7 @@ function stop(){
   watchId = null; $('go').textContent = 'Reprendre'; $('go').classList.remove('running');
   if (wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; }
   saveRide(); updateNav(lastAlong);
+  viewOn();
 }
 $('go').addEventListener('click', () => watchId == null ? start() : stop());
 
@@ -2113,9 +2117,42 @@ function meVisible(){
 function resetFollow(ll){
   map.invalidateSize({pan:false});
   map.setView(ll, followZoom, {animate:false});
-  if (headUp){ const h = gpsHdg ?? compassHdg; if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
+  if (headUp){ const h = curHdg(); if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
   showAt(ll, null, true);
 }
+// Ma position sur la carte : pastille, sens de marche en haut, carte centrée sur moi
+function placeMe(c, spd){
+  const here = {lat:c.latitude, lon:c.longitude}, ll = L.latLng(here.lat, here.lon);
+  if (!meMarker){
+    meMarker = L.marker(ll, {icon:L.divIcon({className:'me', html:'<div class="me-dot"><div class="me-arrow"></div></div>', iconSize:[28,28], iconAnchor:[14,14]}), zIndexOffset:1000, interactive:false}).addTo(map);
+    accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
+    showAt(ll, followZoom, true);
+  } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
+  gpsHdg = (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && spd > 1.5) ? c.heading : null;
+  // Sans cap GPS ni boussole : sens du déplacement, mesuré tous les 12 m
+  if (c.accuracy < 30){
+    if (!moveRef) moveRef = here;
+    else if (hav(moveRef, here) > Math.max(12, c.accuracy)){ moveHdg = bearing(moveRef, here); moveRef = here; }
+  }
+  if (headUp){
+    if (gpsHdg != null) applyBearing(-gpsHdg, true);
+    else if (compassHdg == null && moveHdg != null) applyBearing(-moveHdg, true);
+  }
+  updateArrow();
+  if (follow){ if (!meVisible()) resetFollow(ll); else showAt(ll); }
+}
+// Avant Démarrer (et en pause) : la position s'affiche et la carte suit, sans rien enregistrer
+let viewWatch = null;
+function viewOn(){
+  if (viewWatch != null || watchId != null || !('geolocation' in navigator)) return;
+  viewWatch = navigator.geolocation.watchPosition(p => {
+    if (watchId != null) return;
+    const c = p.coords;
+    lastFix = {lat:c.latitude, lon:c.longitude, alt:c.altitude, acc:c.accuracy, t:p.timestamp};
+    placeMe(c, (c.speed != null && c.speed >= 0) ? c.speed : 0);
+  }, () => {}, {enableHighAccuracy:true, maximumAge:5000, timeout:30000});
+}
+function viewOff(){ if (viewWatch != null){ navigator.geolocation.clearWatch(viewWatch); viewWatch = null; } }
 function onPos(p){
   const c = p.coords, now = p.timestamp, here = {lat:c.latitude, lon:c.longitude};
   lastFix = {lat:here.lat, lon:here.lon, alt:c.altitude, acc:c.accuracy, t:now};
@@ -2141,16 +2178,7 @@ function onPos(p){
   const displayAltitude = stableAltitude(c);
   rideAdd(c, now);
 
-  const ll = L.latLng(here.lat, here.lon);
-  if (!meMarker){
-    meMarker = L.marker(ll, {icon:L.divIcon({className:'me', html:'<div class="me-dot"><div class="me-arrow"></div></div>', iconSize:[28,28], iconAnchor:[14,14]}), zIndexOffset:1000, interactive:false}).addTo(map);
-    accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
-    showAt(ll, followZoom);
-  } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
-  gpsHdg = (c.heading != null && !isNaN(c.heading) && spdS > 1.5) ? c.heading : null;
-  if (headUp && gpsHdg != null) applyBearing(-gpsHdg, true);
-  updateArrow();
-  if (follow){ if (!meVisible()) resetFollow(ll); else showAt(ll); }
+  placeMe(c, spdS);
 
   let traceEle = null;
   if (T){
@@ -2460,7 +2488,20 @@ $('sos-share').addEventListener('click', async () => {
 });
 
 /* ---------- Centrer, profil, verrou ---------- */
-map.on('dragstart', () => { follow = false; $('center').classList.add('hot'); });
+let refollowT = null, compassAsked = false;
+map.on('dragstart', () => {
+  follow = false; $('center').classList.add('hot');
+  clearTimeout(refollowT);
+});
+map.on('dragend', () => {
+  clearTimeout(refollowT);
+  refollowT = setTimeout(() => {
+    if (follow || !meMarker || plan.on || !$('summary').hidden) return;
+    follow = true; $('center').classList.remove('hot'); resetFollow(meMarker.getLatLng());
+  }, 20000);
+});
+// iOS n'autorise la boussole qu'après un toucher : on la demande au premier toucher sur l'écran
+['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => { if (headUp && !orientOn && !compassAsked){ compassAsked = true; enableCompass(); } }, {capture:true, passive:true}));
 // En suivi, un zoom (pincer, double-toucher) garde ma position au centre et devient le zoom par défaut
 map.on('zoomend', () => {
   if (!follow || !meMarker) return;
@@ -2468,7 +2509,7 @@ map.on('zoomend', () => {
   showAt(meMarker.getLatLng());
 });
 $('center').addEventListener('click', () => {
-  follow = true; $('center').classList.remove('hot');
+  clearTimeout(refollowT); follow = true; $('center').classList.remove('hot');
   if (meMarker) resetFollow(meMarker.getLatLng());
   else if (trackLine) map.fitBounds(trackLine.getBounds(), fitPad());
 });
@@ -2577,7 +2618,7 @@ function endRide(){
   const avg = ride.moving > 60 ? ride.dist / ride.moving * 3.6 : 0;
   const cells = [
     ['Distance', fr(ride.dist / 1000, 1), 'km'], ['Dénivelé +', fr(Math.round(ride.up)), 'm'],
-    ['Durée totale', dur(tot), ''], ['En mouvement', dur(ride.moving / 3600), ''],
+    ['Durée totale', hms(tot * 3600), ''], ['En mouvement', hms(ride.moving), ''],
     ['Moyenne', fr(avg, 1), 'km/h'], ['Vitesse max', fr(ride.vmax || vmax), 'km/h']
   ];
   if (T && ride.trackId && trackRec && ride.trackId === trackRec.id) cells.push(['Trace suivie', fr(Math.min(100, Math.round((ride.maxAlong || 0) / T.total * 100))), '%']);
@@ -3049,7 +3090,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('orientationchange', () => setTimeout(() => {
   layout(); map.invalidateSize();
   if (compassRaw != null) compassHdg = (compassRaw + scrAng() + 360) % 360;
-  if (headUp){ const h = gpsHdg ?? compassHdg; if (h != null) applyBearing(-h, true); }
+  if (headUp){ const h = curHdg(); if (h != null) applyBearing(-h, true); }
   updateArrow();
   if (follow && meMarker) showAt(meMarker.getLatLng(), null, true);
 }, 300));
