@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 9)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 10)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -803,7 +803,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Pendant le suivi, pincer pour zoomer garde ta position au centre, et ce zoom est retenu pour la suite.</li>
+        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi. Pendant le suivi, pincer pour zoomer garde ta position au centre, et ce zoom est retenu pour la suite.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -979,7 +979,7 @@ CLPA.l = new (L.TileLayer.extend({getTileUrl(c){ return CLPA.urlFor(c.z, c.x, c.
 let layerIdx = +store.get('tvtt-layer', 0) % layers.length;
 let ovOn = act === 'ski' && store.get('tvtt-ov-ski', 'on') === 'on';
 let clpaOn = act === 'ski' && store.get('tvtt-clpa-ski', 'on') === 'on';
-const map = L.map('map', {zoomControl:false, touchZoom:'center', doubleClickZoom:'center', attributionControl:false, rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
+const map = L.map('map', {zoomControl:false, zoomSnap:0.25, touchZoom:'center', doubleClickZoom:'center', attributionControl:false, rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
 L.control.attribution({position:'bottomleft'}).addTo(map);
 layers[layerIdx].l.addTo(map);
 const lay = () => layers[layerIdx];
@@ -2077,7 +2077,7 @@ function start(){
   }
   gpsT = null; ride.act = ride.pts.length ? (ride.act || act) : act;
   $('summary').hidden = true; redrawRide();                    // plus de reste de la sortie précédente sur la carte
-  viewOff();
+  viewOff(); viewCase.setLatLngs([]); viewPath.setLatLngs([]);
   watchId = navigator.geolocation.watchPosition(onPos, onPosErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
   $('go').textContent = 'Pause'; $('go').classList.add('running');
   requestWake();
@@ -2124,6 +2124,14 @@ function resetFollow(ll){
   if (headUp){ const h = curHdg(); if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
   showAt(ll, null, true);
 }
+// En avançant : zoom réglé pour voir 500 m devant moi (de ma position, au centre, jusqu'au haut de la carte)
+let autoZoomOn = false;
+function aheadZoom(lat){
+  const v = visRect(), half = (v.b - v.t) / 2;
+  if (half < 50) return null;
+  const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * half / 500);
+  return Math.max(FZ_MIN, Math.min(map.getMaxZoom() || 18, Math.round(z * 4) / 4));
+}
 // Ma position sur la carte : pastille, sens de marche en haut, carte centrée sur moi
 function placeMe(c, spd){
   const here = {lat:c.latitude, lon:c.longitude}, ll = L.latLng(here.lat, here.lon);
@@ -2143,8 +2151,19 @@ function placeMe(c, spd){
     else if (compassHdg == null && moveHdg != null) applyBearing(-moveHdg, true);
   }
   updateArrow();
+  if (follow && spd > 0.8){
+    const z = aheadZoom(here.lat);
+    if (z != null && Math.abs(z - map.getZoom()) >= 0.25){ autoZoomOn = true; map.setView(ll, z, {animate:false}); autoZoomOn = false; }
+  }
+  // Pendant l'affichage seul (avant Démarrer), le chemin parcouru s'affiche aussi en pointillés
+  if (watchId == null && c.accuracy < 35){
+    const lp = viewPath.getLatLngs(), prev = lp[lp.length - 1];
+    if (!prev || prev.distanceTo(ll) > 5){ viewCase.addLatLng(ll); viewPath.addLatLng(ll); }
+  }
   if (follow){ if (!meVisible()) resetFollow(ll); else showAt(ll); }
 }
+const viewCase = L.polyline([], {color:'#fff', weight:9, opacity:.85, lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
+const viewPath = L.polyline([], {color:'#C2187A', weight:6, opacity:1, dashArray:'1 11', lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
 // Avant Démarrer (et en pause) : la position s'affiche et la carte suit, sans rien enregistrer
 let viewWatch = null;
 function viewOn(){
@@ -2509,7 +2528,7 @@ map.on('dragend', () => {
 // En suivi, un zoom (pincer, double-toucher) garde ma position au centre et devient le zoom par défaut
 map.on('zoomend', () => {
   if (!follow || !meMarker) return;
-  if (map.getZoom() >= FZ_MIN){ followZoom = map.getZoom(); store.set('tvtt-fzoom', followZoom); }
+  if (!autoZoomOn && map.getZoom() >= FZ_MIN){ followZoom = map.getZoom(); store.set('tvtt-fzoom', followZoom); }
   showAt(meMarker.getLatLng());
 });
 $('center').addEventListener('click', () => {
