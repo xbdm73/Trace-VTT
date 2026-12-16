@@ -511,7 +511,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 15)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 16)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -2152,7 +2152,7 @@ function aheadZoom(lat){
 // Après 1 min sans bouger ni toucher l'écran, l'écran devient noir (le GPS et l'enregistrement continuent).
 // Un toucher ou la reprise du mouvement le rallume.
 const IDLE_MS = 60000;
-let idleT = Date.now();
+let idleT = Date.now(), wakeRef = null;
 function wakeScreen(){ idleT = Date.now(); const b = $('blackout'); if (!b.hidden){ b.hidden = true; if (follow && meMarker) setTimeout(() => showAt(meMarker.getLatLng(), null, true), 50); } }
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => { idleT = Date.now(); }, {capture:true, passive:true}));
 $('blackout').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); wakeScreen(); });
@@ -2162,7 +2162,7 @@ $('blackout').addEventListener('pointerdown', () => { wokeAt = Date.now(); }, tr
 document.addEventListener('click', e => { if (Date.now() - wokeAt < 600){ e.preventDefault(); e.stopPropagation(); } }, true);
 setInterval(() => {
   if (document.visibilityState !== 'visible' || !$('blackout').hidden) return;
-  if (Date.now() - idleT > IDLE_MS) $('blackout').hidden = false;
+  if (Date.now() - idleT > IDLE_MS){ $('blackout').hidden = false; if (lastFix) wakeRef = {lat:lastFix.lat, lon:lastFix.lon}; }
 }, 5000);
 // Ma position sur la carte : pastille, sens de marche en haut, carte centrée sur moi
 function placeMe(c, spd){
@@ -2172,7 +2172,11 @@ function placeMe(c, spd){
     accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
     showAt(ll, fZoom(ll), true);
   } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
-  if (spd > 0.8) wakeScreen();                                  // je bouge : l'écran se rallume
+  // Je bouge vraiment (déplacement de plus de 25 m, pas la dérive du GPS à l'arrêt) : l'écran se rallume
+  if (c.accuracy < 30){
+    if (!wakeRef) wakeRef = here;
+    else if (hav(wakeRef, here) > Math.max(25, c.accuracy * 2)){ wakeRef = here; wakeScreen(); }
+  }
   gpsHdg = (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && spd > 1.5) ? c.heading : null;
   // Sans cap GPS ni boussole : sens du déplacement, mesuré tous les 12 m
   if (c.accuracy < 30){
