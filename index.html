@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 8)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 9)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -3137,6 +3137,9 @@ const libReady = (async () => {
       await idb.put({id:'ancienne', name:store.get('tvtt-name', g.name || 'Trace'), gpx:old, total:tmp.total, up:tmp.up, added:Date.now()});
       store.del('tvtt-gpx'); list = await idb.all();
     }
+    // Une seule fois : l'ancienne version rechargeait d'office une trace de la bibliothèque (le Quermoz)
+    // et la notait comme « dernière ouverte » ; on repart sans trace
+    if (store.get('tvtt-cur-fix', '') !== '1'){ store.set('tvtt-cur-fix', '1'); store.set('tvtt-cur', 'none'); }
     const curId = store.get('tvtt-cur', '');
     // Seule la trace ouverte la dernière fois revient ; jamais une autre trace de la bibliothèque à sa place
     const cur = list.find(r => r.id === curId) || null;
