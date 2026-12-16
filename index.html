@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 7)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 8)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -1795,6 +1795,8 @@ function renderRide(){
     ? 'L’enregistrement démarre avec le suivi.'
     : `Depuis le ${new Date(ride.start).toLocaleDateString('fr-FR')} à ${hm(new Date(ride.start))} : ${km(ride.dist)}, D+ ${fr(Math.round(ride.up))} m, ${hms(ride.moving)} en mouvement.`;
   $('rec-export').disabled = n < 2;
+  // Pas de sortie en cours : ni « Terminer » ni « Revenir sur mes pas »
+  $('rec-end').style.display = $('rec-back').style.display = n < 2 ? 'none' : '';
 }
 function rideGPX(r = ride){
   const name = `Sortie du ${new Date(r.start).toLocaleDateString('fr-FR')}`;
@@ -3117,6 +3119,15 @@ layout();
 if (act === 'ski') setTimeout(() => loadBra(false, true), 2500);
 if (document.fonts) document.fonts.ready.then(layout);
 
+// À l'ouverture, une sortie restée en plan depuis plus de 3 h est rangée dans le carnet :
+// sa trace quitte la carte et « Ma sortie » repart à zéro
+(async () => {
+  const lp = ride.pts[ride.pts.length - 1];
+  if (!lp || Date.now() - lp.t < 3 * 3600000) return;
+  const big = ride.dist >= 100;
+  await archiveRide(); resetRide();
+  if (big) toast('Ta sortie précédente est rangée dans le carnet', 4000);
+})();
 const libReady = (async () => {
   try {
     let list = await idb.all();
