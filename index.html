@@ -511,7 +511,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 17)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 18)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -578,6 +578,15 @@ body.compact .sub{display:none}
     <div class="bar" id="dl-bar"><div></div></div>
     <p class="hint" id="dl-status" style="margin-top:8px"></p>
     <div class="stored"><span id="st-info">Aucune carte enregistrée</span><button id="dl-clear">Tout supprimer</button></div>
+
+    <div id="blk-sec">
+      <h3>Écran noir (randonnée et ski)</h3>
+      <div class="seg" id="seg-blk">
+        <button data-v="0">Seulement à l’arrêt</button>
+        <button data-v="1">Aussi en marche</button>
+      </div>
+      <p class="hint">Sans toucher l’écran pendant 1 minute, il devient noir pour économiser la batterie. « Aussi en marche » : il devient noir même pendant que tu avances ; touche-le pour regarder la carte. Le GPS, l’enregistrement et les annonces vocales continuent.</p>
+    </div>
 
     <h3>Affichage</h3>
     <div class="seg" id="seg-big">
@@ -687,7 +696,7 @@ body.compact .sub{display:none}
     </div></details>
 
     <details><summary>3. Pendant la sortie</summary><div class="body">
-      <p>Appuie sur <b>Démarrer</b>, puis <b>garde Traces à l’écran</b> : si tu verrouilles l’iPhone ou ouvres une autre app, le GPS s’arrête. Après 1 minute sans bouger ni toucher l’écran, l’écran devient noir pour économiser la batterie : le GPS et l’enregistrement continuent. Touche l’écran ou remets-toi en mouvement pour le rallumer.</p>
+      <p>Appuie sur <b>Démarrer</b>, puis <b>garde Traces à l’écran</b> : si tu verrouilles l’iPhone ou ouvres une autre app, le GPS s’arrête. Après 1 minute sans bouger ni toucher l’écran, l’écran devient noir pour économiser la batterie : le GPS et l’enregistrement continuent. Touche l’écran ou remets-toi en mouvement pour le rallumer. En randonnée et en ski, <b>Menu, Écran noir, Aussi en marche</b> le fait passer au noir même quand tu avances : seul un toucher le rallume.</p>
       <p>En haut : <b>Vitesse</b> (en ski : <b>pente du terrain</b>), <b>Altitude</b>, <b>Reste</b>, puis Fait, D+ restant et Max. <b>Touche l’écran</b> pour voir le reste à monter et l’heure d’arrivée.</p>
       <table>
         <tr><th>Bouton</th><th>À quoi il sert</th></tr>
@@ -2157,6 +2166,9 @@ function aheadZoom(lat){
 // Un toucher ou la reprise du mouvement le rallume.
 const IDLE_MS = 60000;
 let idleT = Date.now(), wakeRef = null;
+// En randonnée et ski, réglable : écran noir aussi en marche (en VTT, toujours seulement à l'arrêt)
+let blkMove = store.get('tvtt-blkmove', '0') === '1';
+const blkWhileMoving = () => blkMove && act !== 'vtt';
 function wakeScreen(){
   idleT = Date.now(); const b = $('blackout'); if (b.hidden) return;
   b.hidden = true;
@@ -2191,7 +2203,7 @@ function placeMe(c, spd){
   // Je bouge vraiment (déplacement de plus de 25 m, pas la dérive du GPS à l'arrêt) : l'écran se rallume
   if (c.accuracy < 30){
     if (!wakeRef) wakeRef = here;
-    else if (hav(wakeRef, here) > Math.max(25, c.accuracy * 2)){ wakeRef = here; wakeScreen(); }
+    else if (hav(wakeRef, here) > Math.max(25, c.accuracy * 2)){ wakeRef = here; if (!blkWhileMoving()) wakeScreen(); }
   }
   if (asleep()) return;                                          // écran noir : rien à dessiner
   gpsHdg = (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && spd > 1.5) ? c.heading : null;
@@ -2617,11 +2629,13 @@ let dlZone = 'trace', dlDetail = 'std', dlRunning = false, dlAbort = false;
 
 function seg(id, value){ $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(value))); }
 function onSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) fn(b.dataset.v); }); }
+onSeg('seg-blk', v => { blkMove = v === '1'; store.set('tvtt-blkmove', v); seg('seg-blk', v); });
 
 function renderMenu(){
   renderSOS(); refreshFix();
   seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS();
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
+  seg('seg-blk', blkMove ? 1 : 0); $('blk-sec').style.display = act === 'vtt' ? 'none' : '';
   if (!SR) $('vc-hint').textContent = 'Ce navigateur ne propose pas la reconnaissance vocale. Utilise les boutons des écouteurs.';
   else if (vc.err && typeof vc.err === 'string' && vc.err.length > 20) $('vc-hint').textContent = vc.err;
   seg('seg-act', act); $('act-hint').textContent = A().hint;
