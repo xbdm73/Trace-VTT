@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 6)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 7)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -1247,6 +1247,8 @@ async function renderLib(){
     del.onclick = async () => {
       if (!confirm(`Supprimer « ${r.name} » ?`)) return;
       await idb.del(r.id); store.del('tvtt-rev-' + r.id);
+      if (trackRec && trackRec.id === r.id) unloadTrack();    // supprimée : elle quitte aussi la carte
+      if (store.get('tvtt-cur', '') === r.id) store.set('tvtt-cur', 'none');
       renderLib();
     };
     row.append(b, del); box.appendChild(row);
@@ -1265,7 +1267,7 @@ function onFile(e){
 }
 $('file1').addEventListener('change', onFile);
 $('file2').addEventListener('change', onFile);
-$('nogpx').addEventListener('click', () => { $('welcome').hidden = true; setFreeMode(true); toast('Appuie sur Démarrer pour enregistrer ton parcours', 4000); });
+$('nogpx').addEventListener('click', () => { $('welcome').hidden = true; store.set('tvtt-cur', 'none'); setFreeMode(true); toast('Appuie sur Démarrer pour enregistrer ton parcours', 4000); });
 $('notrack').addEventListener('click', () => {
   unloadTrack();
   $('sheet').hidden = true; toast('Sans trace : ton parcours s’enregistre avec Démarrer', 4000);
@@ -3125,7 +3127,9 @@ const libReady = (async () => {
       store.del('tvtt-gpx'); list = await idb.all();
     }
     const curId = store.get('tvtt-cur', '');
-    const cur = curId === 'none' ? null : (list.find(r => r.id === curId) || list.sort((a, b) => b.added - a.added)[0]);
+    // Seule la trace ouverte la dernière fois revient ; jamais une autre trace de la bibliothèque à sa place
+    const cur = list.find(r => r.id === curId) || null;
+    if (!cur && curId !== 'none') store.set('tvtt-cur', 'none');
     if (cur) openRec(cur);
   } catch(e){
     const old = store.get('tvtt-gpx', null);
