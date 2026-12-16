@@ -85,7 +85,7 @@ body.sun .hud,body.sun .panel{border:2px solid #000;backdrop-filter:none;-webkit
 .ptitle .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ptitle .meta{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 #profile{width:100%;height:104px;display:block}
-.btns{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr 1fr;gap:6px;margin-top:8px}
+.btns{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;gap:6px;margin-top:8px}
 .btns button{font-size:19px;padding:0 2px;min-height:58px}
 button[aria-pressed=true].tog{border-color:var(--ink)}
 body.noprof .ptitle,body.noprof #profile{display:none}
@@ -321,6 +321,12 @@ body.vc #vbtn{display:flex;align-items:center;justify-content:center}
 @keyframes vpulse{50%{box-shadow:0 0 0 10px rgba(179,38,30,.25)}}
 body.big #vbtn{width:76px;height:76px;bottom:calc(var(--panel-h) + 92px)}
 body.nopanel #vbtn{bottom:96px}
+/* Bouton Centrer : sur la carte, seulement quand la vue n'est plus la vue normale */
+#center{position:fixed;z-index:1000;left:12px;bottom:calc(var(--panel-h) + 14px);display:none;align-items:center;gap:8px;
+  min-height:60px;padding:0 18px;border-radius:30px;font:700 21px var(--txt);background:var(--vis);border:2px solid var(--vis);color:#fff;
+  box-shadow:0 3px 12px rgba(0,0,0,.35)}
+#center.hot{display:flex}
+body.planning #center{display:none!important}
 .cmds{font-size:19px;line-height:1.5;margin:0 0 10px;padding-left:20px}
 .cmds b{white-space:nowrap}
 .compass svg{display:block;margin:auto}
@@ -397,6 +403,7 @@ body.compact .sub{display:none}
 </section>
 <div class="climbpop" id="climbpop" aria-live="polite"><div class="k" id="cp-k"></div><div class="v" id="cp-v"></div><div class="d" id="cp-d"></div><div class="e" id="cp-e"></div><div class="s" id="cp-s"></div><div class="c" id="cp-c"></div></div>
 <button id="vbtn" aria-label="Commande vocale"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="10" y="3" width="10" height="16" rx="5" fill="currentColor"/><path d="M6 14a9 9 0 0 0 18 0M15 23v5M10 28h10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+<button id="center" aria-label="Recentrer la carte sur ma position"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="5" fill="currentColor"/><circle cx="13" cy="13" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 1v4M13 21v4M1 13h4M21 13h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Centrer</button>
 <button class="compass" id="compass" aria-label="Orientation de la carte"><svg width="40" height="40" viewBox="0 0 40 40"><g id="needle" style="transform-origin:20px 20px"><path d="M20 3 L27 20 L13 20 Z" fill="#D7261E"/><path d="M20 37 L27 20 L13 20 Z" fill="#9AA6A0"/><circle cx="20" cy="20" r="3" fill="#16181D"/></g></svg></button>
 <button class="fab" id="show-panel" aria-label="Afficher les boutons"><svg width="34" height="34" viewBox="0 0 34 34" style="margin:auto"><path d="M7 21 L17 11 L27 21" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 
@@ -406,7 +413,6 @@ body.compact .sub{display:none}
   <canvas id="profile" aria-label="Profil altimétrique de la trace"></canvas>
   <div class="btns">
     <button class="primary" id="go">Démarrer</button>
-    <button id="center">Centrer</button>
     <button id="prof" class="tog">Profil</button>
     <button id="lockb">Verrou</button>
     <button id="menu">Menu</button>
@@ -501,7 +507,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 13)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 14)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -682,8 +688,7 @@ body.compact .sub{display:none}
       <table>
         <tr><th>Bouton</th><th>À quoi il sert</th></tr>
         <tr><td>Démarrer / Pause</td><td>Lance ou met en pause le suivi</td></tr>
-        <tr><td>Centrer</td><td>Remet ta position en bas de l’écran, 500 m devant toi</td></tr>
-        <tr><td>Profil</td><td>Affiche ou masque le profil</td></tr>
+                <tr><td>Profil</td><td>Affiche ou masque le profil</td></tr>
         <tr><td>Verrou</td><td>Bloque l’écran ; appui long pour le débloquer</td></tr>
         <tr><td>Menu</td><td>Réglages, météo, secours</td></tr>
       </table>
@@ -803,7 +808,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi, ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer s’allume : touche-le pour revenir à la vue normale.</li>
+        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi, ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -999,6 +1004,8 @@ function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 
 const FZ_MIN = 12;                                               // en dessous, la carte n'est plus utilisable pour suivre
 let followZoom = Math.max(FZ_MIN, +store.get('tvtt-fzoom', 17) || 17);   // zoom de secours (avant la première position)
 let manualZoom = false;                                          // vrai après un zoom au doigt, jusqu'à « Centrer »
+// Le bouton Centrer n'apparaît sur la carte que si la vue n'est plus la vue normale
+const syncCenter = () => $('center').classList.toggle('hot', !follow || manualZoom);
 const fZoom = ll => (!manualZoom && aheadZoom(ll.lat)) || followZoom;
 // Ma position : en bas de la zone visible (80 % de sa hauteur), pour voir loin devant
 const ME_Y = 0.8;
@@ -1300,7 +1307,7 @@ const planProfiles = () => act === 'vtt' ? ['mtb', 'trekking'] : ['hiking-mounta
 function planOpen(){
   $('sheet').hidden = true; $('welcome').hidden = true;
   plan.on = true; document.body.classList.add('planning');
-  follow = false; $('center').classList.add('hot');
+  follow = false; syncCenter();
   if (!plan.line) plan.line = L.polyline([], {color:'#F0561D', weight:6, opacity:.95, interactive:false}).addTo(map);
   planRender();
   if (act === 'ski') toast('En ski, l’itinéraire suit les sentiers d’été : vérifie-le selon la neige et le bulletin d’avalanche.', 6000);
@@ -1706,7 +1713,7 @@ function setFreeMode(on){
     $('tname').textContent = 'Sans trace';
     $('tmeta').textContent = 'export GPX : Menu';
     showFree();
-    follow = true; $('center').classList.remove('hot');
+    follow = true; syncCenter();
     if (meMarker) resetFollow(meMarker.getLatLng());
     viewOn();
   }
@@ -1923,7 +1930,7 @@ $('rec-back').addEventListener('click', async () => {
   openRec(rec, false);
   renderLib();
   $('sheet').hidden = true;
-  follow = true; $('center').classList.remove('hot');
+  follow = true; syncCenter();
   if (meMarker) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()));
   toast(`Retour au départ : ${fr(T.total / 1000, 1)} km`, 4000);
   say('Retour sur tes pas');
@@ -2087,7 +2094,7 @@ function start(){
   $('go').textContent = 'Pause'; $('go').classList.add('running');
   requestWake();
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch(e){}
-  follow = true; $('center').classList.remove('hot');
+  follow = true; syncCenter();
   if (meMarker) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()));
   sess = null; terrain.ahead.clear(); terrain.told = 0;
   mediaStart();
@@ -2517,14 +2524,14 @@ $('sos-share').addEventListener('click', async () => {
 /* ---------- Centrer, profil, verrou ---------- */
 let refollowT = null, compassAsked = false;
 map.on('dragstart', () => {
-  follow = false; $('center').classList.add('hot');
+  follow = false; syncCenter();
   clearTimeout(refollowT);
 });
 map.on('dragend', () => {
   clearTimeout(refollowT);
   refollowT = setTimeout(() => {
     if (follow || !meMarker || plan.on || !$('summary').hidden) return;
-    follow = true; $('center').classList.remove('hot'); resetFollow(meMarker.getLatLng());
+    follow = true; syncCenter(); resetFollow(meMarker.getLatLng());
   }, 20000);
 });
 // iOS n'autorise la boussole qu'après un toucher : on la demande au premier toucher sur l'écran
@@ -2535,11 +2542,11 @@ map.on('zoomend', () => {
   showAt(meMarker.getLatLng());
 });
 // Zoom au doigt (pincer, double-toucher) : la carte garde ce zoom, « Centrer » ramène la vue normale
-function userZoomed(){ manualZoom = true; $('center').classList.add('hot'); }
+function userZoomed(){ manualZoom = true; syncCenter(); }
 map.getContainer().addEventListener('touchstart', e => { if (e.touches.length >= 2) userZoomed(); }, {passive:true});
 map.on('dblclick', userZoomed);
 $('center').addEventListener('click', () => {
-  clearTimeout(refollowT); manualZoom = false; follow = true; $('center').classList.remove('hot');
+  clearTimeout(refollowT); manualZoom = false; follow = true; syncCenter();
   if (meMarker) resetFollow(meMarker.getLatLng());
   else if (trackLine) map.fitBounds(trackLine.getBounds(), fitPad());
 });
