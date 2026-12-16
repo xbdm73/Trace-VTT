@@ -327,6 +327,9 @@ body.nopanel #vbtn{bottom:96px}
   box-shadow:0 3px 12px rgba(0,0,0,.35)}
 #center.hot{display:flex}
 body.planning #center{display:none!important}
+/* Écran noir après 1 min sans mouvement ni toucher (le GPS continue) */
+#blackout{position:fixed;inset:0;z-index:5000;background:#000;touch-action:none}
+#blackout[hidden]{display:none}
 .cmds{font-size:19px;line-height:1.5;margin:0 0 10px;padding-left:20px}
 .cmds b{white-space:nowrap}
 .compass svg{display:block;margin:auto}
@@ -403,6 +406,7 @@ body.compact .sub{display:none}
 </section>
 <div class="climbpop" id="climbpop" aria-live="polite"><div class="k" id="cp-k"></div><div class="v" id="cp-v"></div><div class="d" id="cp-d"></div><div class="e" id="cp-e"></div><div class="s" id="cp-s"></div><div class="c" id="cp-c"></div></div>
 <button id="vbtn" aria-label="Commande vocale"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="10" y="3" width="10" height="16" rx="5" fill="currentColor"/><path d="M6 14a9 9 0 0 0 18 0M15 23v5M10 28h10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+<div id="blackout" hidden aria-label="Écran en veille : touche pour rallumer"></div>
 <button id="center" aria-label="Recentrer la carte sur ma position"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="5" fill="currentColor"/><circle cx="13" cy="13" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 1v4M13 21v4M1 13h4M21 13h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Centrer</button>
 <button class="compass" id="compass" aria-label="Orientation de la carte"><svg width="40" height="40" viewBox="0 0 40 40"><g id="needle" style="transform-origin:20px 20px"><path d="M20 3 L27 20 L13 20 Z" fill="#D7261E"/><path d="M20 37 L27 20 L13 20 Z" fill="#9AA6A0"/><circle cx="20" cy="20" r="3" fill="#16181D"/></g></svg></button>
 <button class="fab" id="show-panel" aria-label="Afficher les boutons"><svg width="34" height="34" viewBox="0 0 34 34" style="margin:auto"><path d="M7 21 L17 11 L27 21" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -507,7 +511,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 14)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 15)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -683,7 +687,7 @@ body.compact .sub{display:none}
     </div></details>
 
     <details><summary>3. Pendant la sortie</summary><div class="body">
-      <p>Appuie sur <b>Démarrer</b>, puis <b>garde Traces à l’écran</b> : si tu verrouilles l’iPhone ou ouvres une autre app, le GPS s’arrête.</p>
+      <p>Appuie sur <b>Démarrer</b>, puis <b>garde Traces à l’écran</b> : si tu verrouilles l’iPhone ou ouvres une autre app, le GPS s’arrête. Après 1 minute sans bouger ni toucher l’écran, l’écran devient noir pour économiser la batterie : le GPS et l’enregistrement continuent. Touche l’écran ou remets-toi en mouvement pour le rallumer.</p>
       <p>En haut : <b>Vitesse</b> (en ski : <b>pente du terrain</b>), <b>Altitude</b>, <b>Reste</b>, puis Fait, D+ restant et Max. <b>Touche l’écran</b> pour voir le reste à monter et l’heure d’arrivée.</p>
       <table>
         <tr><th>Bouton</th><th>À quoi il sert</th></tr>
@@ -2144,6 +2148,22 @@ function aheadZoom(lat){
   const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * ahead / 500);
   return Math.max(FZ_MIN, Math.min(map.getMaxZoom() || 18, Math.round(z * 4) / 4));
 }
+/* ---------- Écran noir au repos ---------- */
+// Après 1 min sans bouger ni toucher l'écran, l'écran devient noir (le GPS et l'enregistrement continuent).
+// Un toucher ou la reprise du mouvement le rallume.
+const IDLE_MS = 60000;
+let idleT = Date.now();
+function wakeScreen(){ idleT = Date.now(); const b = $('blackout'); if (!b.hidden){ b.hidden = true; if (follow && meMarker) setTimeout(() => showAt(meMarker.getLatLng(), null, true), 50); } }
+['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => { idleT = Date.now(); }, {capture:true, passive:true}));
+$('blackout').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); wakeScreen(); });
+// Le toucher qui rallume ne doit rien déclencher sur la carte en dessous
+let wokeAt = 0;
+$('blackout').addEventListener('pointerdown', () => { wokeAt = Date.now(); }, true);
+document.addEventListener('click', e => { if (Date.now() - wokeAt < 600){ e.preventDefault(); e.stopPropagation(); } }, true);
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || !$('blackout').hidden) return;
+  if (Date.now() - idleT > IDLE_MS) $('blackout').hidden = false;
+}, 5000);
 // Ma position sur la carte : pastille, sens de marche en haut, carte centrée sur moi
 function placeMe(c, spd){
   const here = {lat:c.latitude, lon:c.longitude}, ll = L.latLng(here.lat, here.lon);
@@ -2152,6 +2172,7 @@ function placeMe(c, spd){
     accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
     showAt(ll, fZoom(ll), true);
   } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
+  if (spd > 0.8) wakeScreen();                                  // je bouge : l'écran se rallume
   gpsHdg = (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && spd > 1.5) ? c.heading : null;
   // Sans cap GPS ni boussole : sens du déplacement, mesuré tous les 12 m
   if (c.accuracy < 30){
