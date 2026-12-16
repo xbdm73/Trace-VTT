@@ -459,7 +459,7 @@ body.compact .sub{display:none}
         <li><b>« dénivelé »</b> ou <b>« montée »</b>, <b>« pente »</b></li>
         <li><b>« heure »</b>, <b>« arrivée »</b>, <b>« météo »</b>, <b>« bulletin »</b></li>
         <li><b>« où est la trace »</b>, <b>« position »</b>, <b>« comparaison »</b></li>
-        <li><b>« zoom plus »</b>, <b>« zoom moins »</b>, <b>« centrer »</b></li>
+        <li><b>« zoom plus »</b>, <b>« zoom moins »</b></li>
         <li><b>« verrouille »</b>, <b>« déverrouille »</b>, <b>« pause »</b>, <b>« reprends »</b></li>
         <li><b>« annonces coupées »</b>, <b>« annonces activées »</b>, <b>« silence »</b></li>
         <li><b>« revenir sur mes pas »</b>, <b>« terminer la sortie »</b> (confirme par « oui »)</li>
@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 12)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 13)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -682,7 +682,7 @@ body.compact .sub{display:none}
       <table>
         <tr><th>Bouton</th><th>À quoi il sert</th></tr>
         <tr><td>Démarrer / Pause</td><td>Lance ou met en pause le suivi</td></tr>
-        <tr><td>Centrer</td><td>Remet ta position au centre</td></tr>
+        <tr><td>Centrer</td><td>Remet ta position en bas de l’écran, 500 m devant toi</td></tr>
         <tr><td>Profil</td><td>Affiche ou masque le profil</td></tr>
         <tr><td>Verrou</td><td>Bloque l’écran ; appui long pour le débloquer</td></tr>
         <tr><td>Menu</td><td>Réglages, météo, secours</td></tr>
@@ -817,7 +817,7 @@ body.compact .sub{display:none}
         <li>Les petites <b>flèches</b> blanches indiquent le sens de parcours.</li>
         <li>Ton parcours réel se dessine en <b>bleu foncé</b>.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
-        <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte (c’est le réglage par défaut, en portrait comme en paysage) ; ta position reste au centre. Touche-le encore pour revenir au nord en haut.</li>
+        <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte (c’est le réglage par défaut, en portrait comme en paysage) ; ta position reste en bas de l’écran. Touche-le encore pour revenir au nord en haut.</li>
       </ul>
     </div></details>
 
@@ -2422,7 +2422,6 @@ const CMDS = [
   [/\b(reprends?|reprendre|demarre|demarrer|go|c est parti)\b/, () => { if (watchId == null) start(); else say('Le suivi est en cours', true); }],
   [/\bzoom (plus|avant)\b|\b(rapproche|zoome|agrandis?)\b/, () => { map.zoomIn(); }],
   [/\bzoom (moins|arriere)\b|\b(dezoome)\b/, () => { map.zoomOut(); }],
-  [/\b(centre|centrer|recentre|ma position sur la carte)\b/, () => $('center').click()],
   [/\b(ou est la trace|direction|la trace|ou aller|hors trace)\b/, () => answer(tTrack())],
   [/\b(position|coordonnees|ou suis je|gps)\b/, () => answer(tPos())],
   [/\b(compar|avance|retard|derniere fois)/, () => answer(tCompare())],
@@ -2436,7 +2435,7 @@ const CMDS = [
   [/\b(vitesse|combien je roule)\b/, () => answer(tSpeed())],
   [/\b(distance|reste|kilometres?|combien|parcouru)\b/, () => answer(tRest())],
   [/\b(point|resume|situation|bilan|ou j en suis|infos?)\b/, () => answer(tPoint())],
-  [/\b(aide|commandes?|que dire)\b/, () => answer('Tu peux dire : point, altitude, distance, dénivelé, pente, météo, bulletin, heure, arrivée, où est la trace, position, zoom plus, zoom moins, centrer, verrouille, pause, reprends, ou arrête d’écouter')]
+  [/\b(aide|commandes?|que dire)\b/, () => answer('Tu peux dire : point, altitude, distance, dénivelé, pente, météo, bulletin, heure, arrivée, où est la trace, position, zoom plus, zoom moins, verrouille, pause, reprends, ou arrête d’écouter')]
 ];
 function confirmCmd(q, fn){ vc.pend = {fn, until:Date.now() + 10000}; say(q + ' Dis oui pour confirmer.', true); }
 function vcHandle(alts){
