@@ -995,7 +995,8 @@ function visRect(){
   return isLand() ? {l:hud.right + 8, t:0, r:W, b:pan.top - 4} : {l:0, t:hud.bottom + 8, r:W, b:pan.top - 4};
 }
 function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 16], paddingBottomRight:[innerWidth - v.r + 16, innerHeight - v.b + 16]}; }
-let followZoom = +store.get('tvtt-fzoom', 17) || 17;          // zoom du suivi, mémorisé
+const FZ_MIN = 12;                                               // en dessous, la carte n'est plus utilisable pour suivre
+let followZoom = Math.max(FZ_MIN, +store.get('tvtt-fzoom', 17) || 17);   // zoom du suivi, mémorisé
 function showAt(ll, zoom, instant){
   if (zoom != null && zoom !== map.getZoom()) map.setView(ll, zoom, {animate:false});
   const v = visRect(), P = L.point((v.l + v.r) / 2, (v.t + v.b) / 2), C = map.getSize().divideBy(2);
@@ -1695,6 +1696,9 @@ function setFreeMode(on){
     $('tname').textContent = 'Sans trace';
     $('tmeta').textContent = 'export GPX : Menu';
     showFree();
+    if (!meMarker && 'geolocation' in navigator) navigator.geolocation.getCurrentPosition(p => {
+      if (!meMarker && follow) map.setView([p.coords.latitude, p.coords.longitude], followZoom, {animate:false});
+    }, () => {}, {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
   }
 }
 function showFree(){
@@ -2099,6 +2103,19 @@ function onPosErr(e){
 }
 
 let meMarker = null, accCircle = null, follow = true;
+// Garde-fou : la pastille de position doit être à l'écran, dans la zone visible (iOS peut fausser
+// la géométrie de la carte après un verrouillage, un changement d'app ou un redimensionnement)
+function meVisible(){
+  const el = meMarker && meMarker.getElement(); if (!el) return true;
+  const r = el.getBoundingClientRect(), v = visRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return x > v.l - 20 && x < v.r + 20 && y > v.t - 20 && y < v.b + 20 && map.getZoom() >= 9;
+}
+function resetFollow(ll){
+  map.invalidateSize({pan:false});
+  map.setView(ll, followZoom, {animate:false});
+  if (headUp){ const h = gpsHdg ?? compassHdg; if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
+  showAt(ll, null, true);
+}
 function onPos(p){
   const c = p.coords, now = p.timestamp, here = {lat:c.latitude, lon:c.longitude};
   lastFix = {lat:here.lat, lon:here.lon, alt:c.altitude, acc:c.accuracy, t:now};
@@ -2133,7 +2150,7 @@ function onPos(p){
   gpsHdg = (c.heading != null && !isNaN(c.heading) && spdS > 1.5) ? c.heading : null;
   if (headUp && gpsHdg != null) applyBearing(-gpsHdg, true);
   updateArrow();
-  if (follow) showAt(ll);
+  if (follow){ if (!meVisible()) resetFollow(ll); else showAt(ll); }
 
   let traceEle = null;
   if (T){
@@ -2347,8 +2364,8 @@ const CMDS = [
   [/\bverrouill/, () => { $('lock').hidden = false; say('Écran verrouillé', true); }],
   [/\b(pause|arrete le suivi|stop suivi)\b/, () => { if (watchId != null){ stop(); say('Suivi en pause', true); } else say('Le suivi est déjà en pause', true); }],
   [/\b(reprends?|reprendre|demarre|demarrer|go|c est parti)\b/, () => { if (watchId == null) start(); else say('Le suivi est en cours', true); }],
-  [/\bzoom (plus|avant)\b|\b(rapproche|zoome|agrandi)/, () => { map.zoomIn(); }],
-  [/\bzoom (moins|arriere)\b|\b(eloigne|dezoome|reduis)/, () => { map.zoomOut(); }],
+  [/\bzoom (plus|avant)\b|\b(rapproche|zoome|agrandis?)\b/, () => { map.zoomIn(); }],
+  [/\bzoom (moins|arriere)\b|\b(dezoome)\b/, () => { map.zoomOut(); }],
   [/\b(centre|centrer|recentre|ma position sur la carte)\b/, () => $('center').click()],
   [/\b(ou est la trace|direction|la trace|ou aller|hors trace)\b/, () => answer(tTrack())],
   [/\b(position|coordonnees|ou suis je|gps)\b/, () => answer(tPos())],
@@ -2447,12 +2464,12 @@ map.on('dragstart', () => { follow = false; $('center').classList.add('hot'); })
 // En suivi, un zoom (pincer, double-toucher) garde ma position au centre et devient le zoom par défaut
 map.on('zoomend', () => {
   if (!follow || !meMarker) return;
-  followZoom = map.getZoom(); store.set('tvtt-fzoom', followZoom);
+  if (map.getZoom() >= FZ_MIN){ followZoom = map.getZoom(); store.set('tvtt-fzoom', followZoom); }
   showAt(meMarker.getLatLng());
 });
 $('center').addEventListener('click', () => {
   follow = true; $('center').classList.remove('hot');
-  if (meMarker) showAt(meMarker.getLatLng(), followZoom);
+  if (meMarker) resetFollow(meMarker.getLatLng());
   else if (trackLine) map.fitBounds(trackLine.getBounds(), fitPad());
 });
 function setProfile(on){
@@ -3024,7 +3041,11 @@ function layout(){
   document.documentElement.style.setProperty('--hud-b', ($('hud').getBoundingClientRect().bottom + 8) + 'px');
   drawProfile(lastAlong);
 }
-window.addEventListener('resize', layout);
+window.addEventListener('resize', () => { layout(); map.invalidateSize({pan:false}); if (follow && meMarker) resetFollow(meMarker.getLatLng()); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  setTimeout(() => { map.invalidateSize({pan:false}); if (follow && meMarker) resetFollow(meMarker.getLatLng()); }, 300);
+});
 window.addEventListener('orientationchange', () => setTimeout(() => {
   layout(); map.invalidateSize();
   if (compassRaw != null) compassHdg = (compassRaw + scrAng() + 360) % 360;
