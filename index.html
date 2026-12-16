@@ -501,7 +501,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 11)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 12)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -803,7 +803,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi. Pendant le suivi, pincer pour zoomer garde ta position en bas de l’écran, et ce zoom est retenu pour la suite.</li>
+        <li><b>Centrer</b> : recentre la carte sur toi, zoomée, après l’avoir déplacée. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi, ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer s’allume : touche-le pour revenir à la vue normale.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -997,7 +997,9 @@ function visRect(){
 }
 function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 16], paddingBottomRight:[innerWidth - v.r + 16, innerHeight - v.b + 16]}; }
 const FZ_MIN = 12;                                               // en dessous, la carte n'est plus utilisable pour suivre
-let followZoom = Math.max(FZ_MIN, +store.get('tvtt-fzoom', 17) || 17);   // zoom du suivi, mémorisé
+let followZoom = Math.max(FZ_MIN, +store.get('tvtt-fzoom', 17) || 17);   // zoom de secours (avant la première position)
+let manualZoom = false;                                          // vrai après un zoom au doigt, jusqu'à « Centrer »
+const fZoom = ll => (!manualZoom && aheadZoom(ll.lat)) || followZoom;
 // Ma position : en bas de la zone visible (80 % de sa hauteur), pour voir loin devant
 const ME_Y = 0.8;
 const meAnchor = v => L.point((v.l + v.r) / 2, v.t + (v.b - v.t) * ME_Y);
@@ -1922,7 +1924,7 @@ $('rec-back').addEventListener('click', async () => {
   renderLib();
   $('sheet').hidden = true;
   follow = true; $('center').classList.remove('hot');
-  if (meMarker) showAt(meMarker.getLatLng(), followZoom);
+  if (meMarker) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()));
   toast(`Retour au départ : ${fr(T.total / 1000, 1)} km`, 4000);
   say('Retour sur tes pas');
   if (watchId == null) start();
@@ -2086,7 +2088,7 @@ function start(){
   requestWake();
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch(e){}
   follow = true; $('center').classList.remove('hot');
-  if (meMarker) showAt(meMarker.getLatLng(), followZoom);
+  if (meMarker) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()));
   sess = null; terrain.ahead.clear(); terrain.told = 0;
   mediaStart();
   say('Suivi démarré');
@@ -2123,7 +2125,7 @@ function meVisible(){
 }
 function resetFollow(ll){
   map.invalidateSize({pan:false});
-  map.setView(ll, followZoom, {animate:false});
+  map.setView(ll, fZoom(ll), {animate:false});
   if (headUp){ const h = curHdg(); if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
   showAt(ll, null, true);
 }
@@ -2141,7 +2143,7 @@ function placeMe(c, spd){
   if (!meMarker){
     meMarker = L.marker(ll, {icon:L.divIcon({className:'me', html:'<div class="me-dot"><div class="me-arrow"></div></div>', iconSize:[28,28], iconAnchor:[14,14]}), zIndexOffset:1000, interactive:false}).addTo(map);
     accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
-    showAt(ll, followZoom, true);
+    showAt(ll, fZoom(ll), true);
   } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
   gpsHdg = (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && spd > 1.5) ? c.heading : null;
   // Sans cap GPS ni boussole : sens du déplacement, mesuré tous les 12 m
@@ -2154,7 +2156,7 @@ function placeMe(c, spd){
     else if (compassHdg == null && moveHdg != null) applyBearing(-moveHdg, true);
   }
   updateArrow();
-  if (follow && spd > 0.8){
+  if (follow && !manualZoom && spd > 0.8){
     const z = aheadZoom(here.lat);
     if (z != null && Math.abs(z - map.getZoom()) >= 0.25){ autoZoomOn = true; map.setView(ll, z, {animate:false}); autoZoomOn = false; }
   }
@@ -2531,11 +2533,14 @@ map.on('dragend', () => {
 // En suivi, un zoom (pincer, double-toucher) garde ma position au centre et devient le zoom par défaut
 map.on('zoomend', () => {
   if (!follow || !meMarker) return;
-  if (!autoZoomOn && map.getZoom() >= FZ_MIN){ followZoom = map.getZoom(); store.set('tvtt-fzoom', followZoom); }
   showAt(meMarker.getLatLng());
 });
+// Zoom au doigt (pincer, double-toucher) : la carte garde ce zoom, « Centrer » ramène la vue normale
+function userZoomed(){ manualZoom = true; $('center').classList.add('hot'); }
+map.getContainer().addEventListener('touchstart', e => { if (e.touches.length >= 2) userZoomed(); }, {passive:true});
+map.on('dblclick', userZoomed);
 $('center').addEventListener('click', () => {
-  clearTimeout(refollowT); follow = true; $('center').classList.remove('hot');
+  clearTimeout(refollowT); manualZoom = false; follow = true; $('center').classList.remove('hot');
   if (meMarker) resetFollow(meMarker.getLatLng());
   else if (trackLine) map.fitBounds(trackLine.getBounds(), fitPad());
 });
