@@ -511,7 +511,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 16)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 17)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -1413,7 +1413,10 @@ $('plan-save').addEventListener('click', async () => {
 
 /* ---------- Profil ---------- */
 const cv = $('profile'), ctx = cv.getContext('2d');
+// Écran noir : on ne redessine plus rien à l'écran (carte, profil, rotation), l'enregistrement continue
+function asleep(){ const b = document.getElementById('blackout'); return !!b && !b.hidden; }
 function drawProfile(along){
+  if (asleep()) return;
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   if (!W) return;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1649,6 +1652,7 @@ map.on('rotate', () => {
   $('needle').style.transform = `rotate(${b}deg)`;
 });
 function applyBearing(target, now){
+  if (asleep()) return;
   const t = performance.now();
   if (!now && t - lastApply < 120) return;
   lastApply = t;
@@ -1802,7 +1806,7 @@ function rideAdd(c, t){
     if (ride.ref == null) ride.ref = p.ele;
     else { const dd = p.ele - ride.ref; if (dd > 5){ ride.up += dd; ride.ref = p.ele; } else if (dd < -5) ride.ref = p.ele; }
   }
-  ride.pts.push(p); rideLine.addLatLng([p.lat, p.lon]);
+  ride.pts.push(p); if (!asleep()) rideLine.addLatLng([p.lat, p.lon]);
   checkpointRide();
 }
 function renderRide(){
@@ -2153,7 +2157,19 @@ function aheadZoom(lat){
 // Un toucher ou la reprise du mouvement le rallume.
 const IDLE_MS = 60000;
 let idleT = Date.now(), wakeRef = null;
-function wakeScreen(){ idleT = Date.now(); const b = $('blackout'); if (!b.hidden){ b.hidden = true; if (follow && meMarker) setTimeout(() => showAt(meMarker.getLatLng(), null, true), 50); } }
+function wakeScreen(){
+  idleT = Date.now(); const b = $('blackout'); if (b.hidden) return;
+  b.hidden = true;
+  // Rattrape tout ce qui n'a pas été dessiné pendant l'écran noir
+  redrawRide();
+  if (meMarker && lastFix){
+    const ll = L.latLng(lastFix.lat, lastFix.lon);
+    meMarker.setLatLng(ll); if (accCircle) accCircle.setLatLng(ll).setRadius(lastFix.acc || 10);
+  }
+  if (headUp){ const h = curHdg(); if (h != null) applyBearing(-h, true); }
+  updateArrow(); drawProfile(lastAlong);
+  if (follow && meMarker) setTimeout(() => resetFollow(meMarker.getLatLng()), 50);
+}
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => { idleT = Date.now(); }, {capture:true, passive:true}));
 $('blackout').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); wakeScreen(); });
 // Le toucher qui rallume ne doit rien déclencher sur la carte en dessous
@@ -2177,6 +2193,7 @@ function placeMe(c, spd){
     if (!wakeRef) wakeRef = here;
     else if (hav(wakeRef, here) > Math.max(25, c.accuracy * 2)){ wakeRef = here; wakeScreen(); }
   }
+  if (asleep()) return;                                          // écran noir : rien à dessiner
   gpsHdg = (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && spd > 1.5) ? c.heading : null;
   // Sans cap GPS ni boussole : sens du déplacement, mesuré tous les 12 m
   if (c.accuracy < 30){
