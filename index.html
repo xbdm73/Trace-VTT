@@ -558,12 +558,12 @@ body.compact .sub{display:none}
 
     <h3>Zoom devant moi</h3>
     <div class="seg" id="seg-ahead">
+      <button data-v="50">50 m</button>
       <button data-v="100">100 m</button>
       <button data-v="200">200 m</button>
-      <button data-v="300">300 m</button>
       <button data-v="500">500 m</button>
     </div>
-    <p class="hint">Distance visible devant toi quand tu avances, ta position en bas de l’écran : plus elle est courte, plus la carte est zoomée. « Zoom plus » et « zoom moins » à la voix changent aussi ce réglage. Hors réseau, le zoom s’arrête au niveau téléchargé : choisis « Détaillé » pour garder une carte nette.</p>
+    <p class="hint">Distance visible devant toi quand tu avances, ta position en bas de l’écran : plus elle est courte, plus la carte est zoomée. « Zoom plus » et « zoom moins » à la voix changent aussi ce réglage. Au-delà du détail de la carte, elle est agrandie et devient un peu floue, surtout hors réseau : télécharge en « Détaillé ».</p>
 
     <h3>Couleur de la trace</h3>
     <div class="seg" id="seg-color">
@@ -830,7 +830,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer la distance choisie devant toi (Menu, Zoom devant moi : 200 m par défaut), ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
+        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer la distance choisie devant toi (Menu, Zoom devant moi : 100 m par défaut), ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -874,7 +874,7 @@ body.compact .sub{display:none}
         <li>choisis <b>Autour de la trace</b> ou <b>Zone affichée</b>, puis <b>Standard</b> ou <b>Détaillé</b> ;</li>
         <li>appuie sur <b>Télécharger</b> et attends la fin de la barre.</li>
       </ul>
-      <p>Sans réseau, le zoom est limité au niveau téléchargé. OpenStreetMap ne peut pas être téléchargé.</p>
+      <p>Sans réseau, au-delà du niveau téléchargé, la carte est agrandie et un peu floue. OpenStreetMap ne peut pas être téléchargé.</p>
     </div></details>
 
     <details><summary>11. Ski de randonnée</summary><div class="body">
@@ -986,13 +986,15 @@ const layers = [
   {name:'Swisstopo', zone:'Suisse', url:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', maxZoom:19, dlStd:15, dlMax:16, kb:35, attr:'© swisstopo'},
   {name:'OpenStreetMap', zone:'Monde, en ligne seulement', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom:19, dlStd:0, dlMax:0, kb:20, attr:'© OpenStreetMap'}
 ];
-layers.forEach(d => d.l = L.tileLayer(d.url, {maxZoom:d.maxZoom, subdomains:d.sub || 'abc', attribution:d.attr}));
+// Au-delà du zoom natif de la carte, les tuiles sont agrandies (zoom fort possible partout, aussi hors réseau)
+const ZMAX = 20;
+layers.forEach(d => d.l = L.tileLayer(d.url, {maxZoom:ZMAX, maxNativeZoom:d.maxZoom, subdomains:d.sub || 'abc', attribution:d.attr}));
 const overlays = [
   {url:'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.SLOPES.MOUNTAIN&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png', maxNative:17, kb:8, attr:'Pentes © IGN'},
   {url:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png', maxNative:17, kb:8, attr:'Pentes © swisstopo'}
 ];
 // Couleurs franches multipliées avec la carte : les pentes restent nettes et les courbes de niveau lisibles
-overlays.forEach(o => o.l = L.tileLayer(o.url, {maxZoom:19, maxNativeZoom:o.maxNative, opacity:.85, className:'slopes', attribution:o.attr}));
+overlays.forEach(o => o.l = L.tileLayer(o.url, {maxZoom:ZMAX, maxNativeZoom:o.maxNative, opacity:.85, className:'slopes', attribution:o.attr}));
 // CLPA (INRAE) diffusée en WMS par Géorisques : une image par tuile, pour pouvoir l'enregistrer hors ligne
 const CLPA = {min:12, maxNative:15};
 CLPA.urlFor = (z, x, y) => {
@@ -1001,7 +1003,7 @@ CLPA.urlFor = (z, x, y) => {
   return 'https://mapsref.brgm.fr/wxs/georisques/risques?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=CLPA_temoignage,CLPA_interpretation&STYLES=&CRS=EPSG:3857&BBOX='
     + bb + '&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true';
 };
-CLPA.l = new (L.TileLayer.extend({getTileUrl(c){ return CLPA.urlFor(c.z, c.x, c.y); }}))('', {minZoom:CLPA.min, maxZoom:19, maxNativeZoom:CLPA.maxNative, opacity:.6, attribution:'CLPA © INRAE, Géorisques'});
+CLPA.l = new (L.TileLayer.extend({getTileUrl(c){ return CLPA.urlFor(c.z, c.x, c.y); }}))('', {minZoom:CLPA.min, maxZoom:ZMAX, maxNativeZoom:CLPA.maxNative, opacity:.6, attribution:'CLPA © INRAE, Géorisques'});
 
 let layerIdx = +store.get('tvtt-layer', 0) % layers.length;
 let ovOn = act === 'ski' && store.get('tvtt-ov-ski', 'on') === 'on';
@@ -2163,11 +2165,11 @@ function resetFollow(ll){
   showAt(ll, null, true);
 }
 // En avançant : zoom réglé pour voir AHEAD mètres devant moi (de ma position, en bas, jusqu'au haut de la carte)
-const AHEAD_OPTS = [100, 200, 300, 500];
-let AHEAD = +store.get('tvtt-ahead', 200);
-if (!AHEAD_OPTS.includes(AHEAD)) AHEAD = 200;
+const AHEAD_OPTS = [50, 100, 200, 500];
+let AHEAD = +store.get('tvtt-ahead2', 100);
+if (!AHEAD_OPTS.includes(AHEAD)) AHEAD = 100;
 function setAhead(m, say1){
-  AHEAD = m; store.set('tvtt-ahead', String(m)); seg('seg-ahead', m);
+  AHEAD = m; store.set('tvtt-ahead2', String(m)); seg('seg-ahead', m);
   manualZoom = false; syncCenter();
   if (meMarker && follow) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()), true);
   if (say1) answer(`${m} mètres devant toi`);
@@ -2177,7 +2179,7 @@ function aheadZoom(lat){
   const v = visRect(), ahead = (v.b - v.t) * ME_Y;
   if (ahead < 50) return null;
   const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * ahead / AHEAD);
-  return Math.max(FZ_MIN, Math.min(map.getMaxZoom() || 18, Math.round(z * 4) / 4));
+  return Math.max(FZ_MIN, Math.min(ZMAX, Math.round(z * 4) / 4));
 }
 /* ---------- Écran noir au repos ---------- */
 // Après 1 min sans bouger ni toucher l'écran, l'écran devient noir (le GPS et l'enregistrement continuent).
@@ -3142,7 +3144,9 @@ $('dl-clear').addEventListener('click', async () => {
 });
 function applyOfflineZoom(){
   const z = +store.get('tvtt-dlz-' + layerIdx, 0);
-  map.setMaxZoom(!navigator.onLine && z ? z : lay().maxZoom);
+  const nat = !navigator.onLine && z ? z : lay().maxZoom, l = lay().l;
+  map.setMaxZoom(ZMAX);
+  if (l.options.maxNativeZoom !== nat){ l.options.maxNativeZoom = nat; if (map.hasLayer(l)) l.redraw(); }
 }
 window.addEventListener('online', () => { applyOfflineZoom(); toast('Réseau retrouvé'); });
 window.addEventListener('offline', () => { applyOfflineZoom(); toast('Hors réseau : cartes enregistrées'); });
