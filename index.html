@@ -558,9 +558,9 @@ body.compact .sub{display:none}
 
     <h3>Zoom devant moi</h3>
     <div class="seg" id="seg-ahead">
-      <button data-v="50">50 m</button>
       <button data-v="100">100 m</button>
       <button data-v="200">200 m</button>
+      <button data-v="350">350 m</button>
       <button data-v="500">500 m</button>
     </div>
     <p class="hint">Distance visible devant toi quand tu avances, ta position en bas de l’écran : plus elle est courte, plus la carte est zoomée. « Zoom plus » et « zoom moins » à la voix changent aussi ce réglage. Au-delà du détail de la carte, elle est agrandie et devient un peu floue, surtout hors réseau : télécharge en « Détaillé ».</p>
@@ -830,7 +830,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer la distance choisie devant toi (Menu, Zoom devant moi : 100 m par défaut), ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
+        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer la distance choisie devant toi (Menu, Zoom devant moi : 350 m par défaut), ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -2165,11 +2165,11 @@ function resetFollow(ll){
   showAt(ll, null, true);
 }
 // En avançant : zoom réglé pour voir AHEAD mètres devant moi (de ma position, en bas, jusqu'au haut de la carte)
-const AHEAD_OPTS = [50, 100, 200, 500];
-let AHEAD = +store.get('tvtt-ahead2', 100);
-if (!AHEAD_OPTS.includes(AHEAD)) AHEAD = 100;
+const AHEAD_OPTS = [100, 200, 350, 500];
+let AHEAD = +store.get('tvtt-ahead3', 350);
+if (!AHEAD_OPTS.includes(AHEAD)) AHEAD = 350;
 function setAhead(m, say1){
-  AHEAD = m; store.set('tvtt-ahead2', String(m)); seg('seg-ahead', m);
+  AHEAD = m; store.set('tvtt-ahead3', String(m)); seg('seg-ahead', m);
   manualZoom = false; syncCenter();
   if (meMarker && follow) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()), true);
   if (say1) answer(`${m} mètres devant toi`);
