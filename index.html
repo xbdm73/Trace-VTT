@@ -556,6 +556,15 @@ body.compact .sub{display:none}
     </details>
     </div>
 
+    <h3>Zoom devant moi</h3>
+    <div class="seg" id="seg-ahead">
+      <button data-v="100">100 m</button>
+      <button data-v="200">200 m</button>
+      <button data-v="300">300 m</button>
+      <button data-v="500">500 m</button>
+    </div>
+    <p class="hint">Distance visible devant toi quand tu avances, ta position en bas de l’écran : plus elle est courte, plus la carte est zoomée. « Zoom plus » et « zoom moins » à la voix changent aussi ce réglage. Hors réseau, le zoom s’arrête au niveau téléchargé : choisis « Détaillé » pour garder une carte nette.</p>
+
     <h3>Couleur de la trace</h3>
     <div class="seg" id="seg-color">
       <button data-v="slope">Selon la pente</button>
@@ -821,7 +830,7 @@ body.compact .sub{display:none}
     <details><summary>7. Les boutons du bas</summary><div class="body">
       <ul>
         <li><b>Démarrer / Pause</b> : lance ou arrête le suivi.</li>
-        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer 500 m devant toi, ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
+        <li><b>Centrer</b> : ce bouton apparaît sur la carte, en bas à gauche, seulement quand tu as déplacé ou zoomé la carte du doigt. Touche-le pour revenir sur toi ; il disparaît aussitôt. Sans action de ta part, la carte revient d’elle-même sur toi 20 secondes après. Quand tu avances, le zoom se règle tout seul pour montrer la distance choisie devant toi (Menu, Zoom devant moi : 200 m par défaut), ta position en bas de l’écran. Si tu zoomes au doigt, la carte garde ton zoom et le bouton Centrer apparaît : touche-le pour revenir à la vue normale.</li>
         <li><b>Profil</b> : affiche ou masque le profil d’altitude.</li>
         <li><b>Verrou</b> : bloque l’écran contre les appuis involontaires. Pour l’ouvrir, <b>maintiens</b> le bouton du bas une seconde.</li>
         <li><b>Menu</b> : tous les réglages.</li>
@@ -2153,12 +2162,21 @@ function resetFollow(ll){
   if (headUp){ const h = curHdg(); if (h != null){ bearingCur = (-h + 360) % 360; map.setBearing(bearingCur); } }
   showAt(ll, null, true);
 }
-// En avançant : zoom réglé pour voir 500 m devant moi (de ma position, en bas, jusqu'au haut de la carte)
+// En avançant : zoom réglé pour voir AHEAD mètres devant moi (de ma position, en bas, jusqu'au haut de la carte)
+const AHEAD_OPTS = [100, 200, 300, 500];
+let AHEAD = +store.get('tvtt-ahead', 200);
+if (!AHEAD_OPTS.includes(AHEAD)) AHEAD = 200;
+function setAhead(m, say1){
+  AHEAD = m; store.set('tvtt-ahead', String(m)); seg('seg-ahead', m);
+  manualZoom = false; syncCenter();
+  if (meMarker && follow) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()), true);
+  if (say1) answer(`${m} mètres devant toi`);
+}
 let autoZoomOn = false;
 function aheadZoom(lat){
   const v = visRect(), ahead = (v.b - v.t) * ME_Y;
   if (ahead < 50) return null;
-  const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * ahead / 500);
+  const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * ahead / AHEAD);
   return Math.max(FZ_MIN, Math.min(map.getMaxZoom() || 18, Math.round(z * 4) / 4));
 }
 /* ---------- Écran noir au repos ---------- */
@@ -2481,8 +2499,8 @@ const CMDS = [
   [/\bverrouill/, () => { $('lock').hidden = false; say('Écran verrouillé', true); }],
   [/\b(pause|arrete le suivi|stop suivi)\b/, () => { if (watchId != null){ stop(); say('Suivi en pause', true); } else say('Le suivi est déjà en pause', true); }],
   [/\b(reprends?|reprendre|demarre|demarrer|go|c est parti)\b/, () => { if (watchId == null) start(); else say('Le suivi est en cours', true); }],
-  [/\bzoom (plus|avant)\b|\b(rapproche|zoome|agrandis?)\b/, () => { map.zoomIn(); }],
-  [/\bzoom (moins|arriere)\b|\b(dezoome)\b/, () => { map.zoomOut(); }],
+  [/\bzoom (plus|avant)\b|\b(rapproche|zoome|agrandis?)\b/, () => { const i = AHEAD_OPTS.indexOf(AHEAD); setAhead(AHEAD_OPTS[Math.max(0, i - 1)], true); }],
+  [/\bzoom (moins|arriere)\b|\b(dezoome)\b/, () => { const i = AHEAD_OPTS.indexOf(AHEAD); setAhead(AHEAD_OPTS[Math.min(AHEAD_OPTS.length - 1, i + 1)], true); }],
   [/\b(ou est la trace|direction|la trace|ou aller|hors trace)\b/, () => answer(tTrack())],
   [/\b(position|coordonnees|ou suis je|gps)\b/, () => answer(tPos())],
   [/\b(compar|avance|retard|derniere fois)/, () => answer(tCompare())],
@@ -2629,13 +2647,14 @@ let dlZone = 'trace', dlDetail = 'std', dlRunning = false, dlAbort = false;
 
 function seg(id, value){ $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(value))); }
 function onSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) fn(b.dataset.v); }); }
+onSeg('seg-ahead', v => setAhead(+v));
 onSeg('seg-blk', v => { blkMove = v === '1'; store.set('tvtt-blkmove', v); seg('seg-blk', v); });
 
 function renderMenu(){
   renderSOS(); refreshFix();
   seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS();
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
-  seg('seg-blk', blkMove ? 1 : 0); $('blk-sec').style.display = act === 'vtt' ? 'none' : '';
+  seg('seg-ahead', AHEAD); seg('seg-blk', blkMove ? 1 : 0); $('blk-sec').style.display = act === 'vtt' ? 'none' : '';
   if (!SR) $('vc-hint').textContent = 'Ce navigateur ne propose pas la reconnaissance vocale. Utilise les boutons des écouteurs.';
   else if (vc.err && typeof vc.err === 'string' && vc.err.length > 20) $('vc-hint').textContent = vc.err;
   seg('seg-act', act); $('act-hint').textContent = A().hint;
