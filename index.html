@@ -162,15 +162,23 @@ body.big .sheet button,body.big .sheet .filebtn{min-height:64px;font-size:21px}
   #actpick .actbtn{min-height:56px;padding:6px 14px}
   #actpick .actbtn b{font-size:28px}
   #actpick .card > p{margin:0 0 8px}
-  #actpick .helpbtn{min-height:48px;margin:0 0 10px;padding:6px 14px}
+  #actpick .helpbtn{min-height:52px;margin:0 0 10px;padding:6px 12px 6px 8px;border-radius:16px}
+  #actpick .helpbtn .hb-ico{width:38px;height:38px;border-radius:11px}
+  #actpick .helpbtn .hb-ico svg{width:24px;height:24px}
   #actpick .helpbtn small{display:none}
 }
 #help{z-index:1700}
 .acts{display:grid;gap:10px}
-.helpbtn{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;min-height:64px;margin:0 0 16px;padding:10px 16px;text-align:left;border:2px solid var(--vis);border-radius:14px;background:transparent;color:var(--ink)}
-.helpbtn svg{width:34px;height:34px;flex:none;color:var(--vis)}
+.helpbtn{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;min-height:72px;margin:0 0 18px;padding:12px 14px 12px 12px;text-align:left;
+  border:none;border-radius:18px;color:#fff;background:linear-gradient(135deg,#F0561D 0%,#D9361B 100%);
+  box-shadow:0 8px 22px -8px rgba(217,54,27,.65),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .12s ease,box-shadow .12s ease}
+.helpbtn:active{transform:scale(.97);box-shadow:0 3px 10px -4px rgba(217,54,27,.6)}
+.helpbtn .hb-ico{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:14px;background:rgba(255,255,255,.18)}
+.helpbtn .hb-ico svg{width:28px;height:28px;color:#fff}
+.helpbtn .hb-txt{flex:1;min-width:0}
 .helpbtn b{display:block;font-size:22px;line-height:1.15}
-.helpbtn small{display:block;font-weight:400;font-size:17px;color:var(--muted)}
+.helpbtn small{display:block;font-weight:500;font-size:16px;color:rgba(255,255,255,.85);margin-top:2px}
+.helpbtn .hb-go{width:26px;height:26px;flex:none;opacity:.9}
 .actbtn{flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:72px;padding:10px 16px;text-align:left;border-width:2px}
 .actbtn b{font-family:var(--num);font-size:34px;line-height:1}
 .actbtn small{font-weight:400;font-size:18px;color:var(--muted)}
@@ -655,7 +663,11 @@ body.compact .sub{display:none}
   </svg>
   <div class="brand"><h1>Traces</h1><p>VTT, randonnée, ski de rando</p></div>
   <div class="card">
-    <button class="helpbtn" id="help-open2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 6v13.5" stroke="currentColor" stroke-width="2"/></svg><span><b>Mode d’emploi</b><small>Comment utiliser Traces, en 8 points</small></span></button>
+    <button class="helpbtn" id="help-open2">
+      <span class="hb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.6 4 5.4v13c3-.8 6-.4 8 1.1 2-1.5 5-1.9 8-1.1v-13c-3-.8-6-.4-8 1.1z" fill="currentColor" opacity=".25"/><path d="M12 6.5C10 5 7 4.6 4 5.4v13c3-.8 6-.4 8 1.1m0-13c2-1.5 5-1.9 8-1.1v13c-3-.8-6-.4-8 1.1m0-13v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="hb-txt"><b>Mode d’emploi</b><small>Prise en main en 2 minutes</small></span>
+      <svg class="hb-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <p>Quelle activité aujourd’hui ?</p>
     <div class="acts">
       <button class="actbtn" data-v="vtt"><b>VTT</b><small>Pente de la trace en %, vitesse</small></button>
