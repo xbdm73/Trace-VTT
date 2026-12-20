@@ -25,6 +25,8 @@ jobs:
       - run: node scripts/bera.mjs
       - name: Enregistrer bera.json
         run: |
+          # Hors saison : un petit commit par mois empêche GitHub de mettre cette tâche en pause (60 jours sans activité)
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2160000 ]; then date -u +%FT%TZ > .github/keepalive; git add .github/keepalive; fi
           git add bera.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"

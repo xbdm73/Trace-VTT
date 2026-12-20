@@ -232,6 +232,13 @@ body.big .sheet button,body.big .sheet .filebtn{min-height:64px;font-size:21px}
 .bra svg{width:76px;height:76px}
 .bra-txt{font-size:19px;line-height:1.45;margin:0 0 10px}
 .bra-old{color:var(--warn);font-weight:700}
+#skicheck .card{max-height:94vh;overflow:auto;max-width:440px}
+#skicheck h1{font-size:32px}
+.ck{display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:20px;line-height:1.3;cursor:pointer}
+.ck input{width:30px;height:30px;flex:none;accent-color:var(--accent,#F0561D)}
+.ck small{display:block;color:var(--muted);font-size:17px}
+#ck-go:disabled{opacity:.45}
+input[type=time]{display:block;width:100%;margin-top:4px;font:600 21px var(--txt);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:48px}
 .field{display:block;font-size:18px;color:var(--muted);margin:0 0 8px}
 .field select,.bra-key input,.field input{display:block;width:100%;margin-top:4px;font:600 19px var(--txt);color:var(--ink);background:transparent;
   border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:56px}
@@ -448,6 +455,13 @@ body.compact .sub{display:none}
     </div>
     <p class="hint" id="act-hint"></p>
 
+    <h3>Heure limite de demi-tour</h3>
+    <div class="row">
+      <label class="field" style="flex:1;margin:0">Heure<input type="time" id="turn-time"></label>
+      <button id="turn-clear">Aucune</button>
+    </div>
+    <p class="hint" id="turn-hint"></p>
+
     <h3>Annonces vocales</h3>
     <div class="seg" id="seg-voice">
       <button data-v="1">Activées</button>
@@ -467,7 +481,7 @@ body.compact .sub{display:none}
         <li><b>« point »</b> : altitude, reste, D+ et pente</li>
         <li><b>« altitude »</b>, <b>« vitesse »</b>, <b>« distance »</b> ou <b>« reste »</b></li>
         <li><b>« dénivelé »</b> ou <b>« montée »</b>, <b>« pente »</b></li>
-        <li><b>« heure »</b>, <b>« arrivée »</b>, <b>« météo »</b>, <b>« bulletin »</b></li>
+        <li><b>« heure »</b>, <b>« arrivée »</b>, <b>« heure limite »</b>, <b>« météo »</b>, <b>« bulletin »</b></li>
         <li><b>« où est la trace »</b>, <b>« position »</b>, <b>« comparaison »</b></li>
         <li><b>« zoom plus »</b>, <b>« zoom moins »</b></li>
         <li><b>« verrouille »</b>, <b>« déverrouille »</b>, <b>« pause »</b>, <b>« reprends »</b></li>
@@ -511,11 +525,19 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 16 décembre 2026 (n° 18)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 20 décembre 2026 (n° 19)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
     <div id="log-list"></div>
+
+    <h3>Sauvegarde</h3>
+    <p class="hint" id="bk-info"></p>
+    <div class="row">
+      <button class="primary" id="bk-save">Sauvegarder</button>
+      <label class="filebtn">Restaurer<input type="file" id="bk-file" accept=".json,application/json"></label>
+    </div>
+    <p class="hint">Un seul fichier avec tes traces, ton carnet et tes réglages, à ranger dans Fichiers ou iCloud. L’iPhone peut effacer les données d’une app web restée longtemps sans être ouverte : sauvegarde au moins une fois par mois. Restaurer ajoute les traces et sorties du fichier à celles du téléphone.</p>
 
     <h3>Fond de carte</h3>
     <div class="opts" id="layer-list"></div>
@@ -653,6 +675,20 @@ body.compact .sub{display:none}
     <div class="row">
       <button id="sum-export">Exporter en GPX</button>
       <button class="primary" id="sum-close">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="welcome" id="skicheck" hidden>
+  <div class="card">
+    <h1>Avant de partir</h1>
+    <div id="ck-list"></div>
+    <label class="field">Heure limite de demi-tour<input type="time" id="ck-turn"></label>
+    <button id="ck-bra" style="width:100%;margin:6px 0">Lire le bulletin</button>
+    <button class="primary" id="ck-go" style="width:100%;margin-top:6px" disabled>Tout est prêt : démarrer</button>
+    <div class="row" style="margin-top:8px">
+      <button id="ck-cancel">Annuler</button>
+      <button id="ck-skip">Démarrer quand même</button>
     </div>
   </div>
 </div>
@@ -873,6 +909,9 @@ body.compact .sub{display:none}
       <p>En ski, la carte peut afficher les <b>pentes du terrain</b> à partir de 30° : jaune (30 à 35°), orange (35 à 40°), rouge (40 à 45°) puis violet. Regarde aussi les pentes <b>au-dessus</b> de ta trace. Pour qu’elles restent nettes sans réseau, télécharge la zone avec la trace chargée : les pentes sont enregistrées jusqu’au zoom 17 le long de la trace.</p>
       <p>En haut de l’écran, à la place de la vitesse, s’affiche la <b>pente du terrain sous tes pieds</b>, avec son orientation et un liseré de la couleur de la carte. Avec du réseau en France, elle est calculée en degrés sur le relief IGN au mètre près. Sans réseau, l’app lit la carte des pentes enregistrée et donne la tranche (par exemple 35–40°). Si l’orientation fait partie de celles signalées par le bulletin, l’indication passe en rouge.</p>
       <p>L’app annonce à la voix quand tu entres dans une pente raide, et environ 300 m avant une pente raide du terrain sur ta trace. Choisis le seuil (30° ou 35°) dans <b>Menu, Alerte pente du terrain</b>.</p>
+      <p><b>Limite selon le bulletin</b> (méthode de réduction) : avec un risque 2, l’app signale les pentes de plus de 40° ; avec un risque 3, plus de 35° ; avec un risque 4, plus de 30°. Le niveau pris en compte est celui de ton altitude. L’indication passe en rouge et l’app l’annonce à la voix. C’est un repère simple, pas une garantie : la pente au-dessus de toi compte aussi.</p>
+      <p><b>Avant de partir</b> : en ski, le premier Démarrer de la journée ouvre une courte liste (DVA, pelle et sonde, test du groupe, bulletin, téléphone) et propose de fixer l’heure limite. « Démarrer quand même » passe la liste.</p>
+      <p><b>Heure limite de demi-tour</b> (Menu, aussi en VTT et randonnée) : l’app prévient 30 min avant, puis si ton rythme réel te fait arriver au sommet après l’heure limite, puis à l’heure limite. Le sommet est le point le plus haut de la trace. Dis « heure limite » pour l’entendre. Elle ne vaut que pour la journée.</p>
       <p>La couche <b>Zones d’avalanches connues</b> (CLPA) montre où des avalanches sont déjà descendues, jusqu’à leurs limites extrêmes. Elle complète les pentes : une zone d’arrivée peut être sous une pente de moins de 30°.</p>
       <p>Le <b>bulletin d’avalanche</b> de Météo-France s’affiche dans le Menu : niveau de danger de 1 à 5, altitudes et orientations les plus dangereuses (en rouge sur la rose). Le massif est choisi d’après ta position ou ta trace ; tu peux le changer. Il se met à jour tout seul, sans clé ni réglage : quand il paraît vers 16 h, celui du lendemain s’affiche aussi. Le dernier bulletin reste lisible sans réseau.</p>
       <p>Ces aides ne remplacent ni le bulletin complet ni ton jugement sur place.</p>
@@ -891,6 +930,7 @@ body.compact .sub{display:none}
       <p>Le chemin déjà parcouru s’affiche en <b>pointillés roses bordés de blanc</b>. <b>Menu, Ma sortie, Revenir sur mes pas</b> le transforme en trace à suivre jusqu’au départ : « Reste » donne la distance jusqu’au point de départ, et l’alerte hors trace te prévient si tu t’écartes du chemin de l’aller. La trace « Retour » est gardée dans la bibliothèque.</p>
       <p><b>Menu, Ma sortie, Terminer la sortie</b> affiche le résumé : distance, D+, durées, moyenne, vitesse max et part de la trace suivie.</p>
       <p><b>Exporter en GPX</b> permet d’enregistrer la sortie dans Fichiers, de l’envoyer ou de l’importer dans Garmin Connect. <b>Nouvelle sortie</b> range la sortie actuelle dans le carnet et repart de zéro.</p>
+      <p><b>Sauvegarde</b> (Menu) : un fichier avec tes traces, ton carnet et tes réglages, à ranger dans Fichiers ou iCloud. L’iPhone peut effacer les données d’une app web restée longtemps fermée : sauvegarde une fois par mois (l’app te le rappelle). <b>Restaurer</b> recharge ce fichier, par exemple sur un nouveau téléphone.</p>
       <p>Le <b>Carnet de sorties</b> (Menu) garde chaque sortie terminée, avec les totaux de la saison (depuis le 1er septembre) et de l’année par activité. Pour chaque sortie : <b>Exporter</b> le GPX, ou <b>Suivre</b> pour la refaire.</p>
       <p><b>Comparaison</b> : quand tu refais une trace déjà parcourue dans le même sens, l’app compare avec la dernière fois. Touche l’écran pour voir ton avance ou ton retard ; il est aussi annoncé tous les 5 km.</p>
     </div></details>
@@ -2053,20 +2093,29 @@ async function terrainUpdate(here, alt){
 function terrainSpeech(){
   if (terrain.cls == null) return 'Pente du terrain inconnue ici';
   const v = terrain.val != null ? `Pente du terrain ${Math.round(terrain.val)} degrés` : `Pente du terrain de ${SLOPE_CLS[terrain.cls].sp}`;
-  return v + (terrain.asp != null ? `, orientée ${ASP[aspIdx(terrain.asp)]}` : '') + (braRisk(terrain.asp, terrain.ele) && terrain.cls ? ', orientation à risque selon le bulletin' : '');
+  const mo = terrain.cls ? munterOver(terrain.val, terrain.cls, terrain.ele) : null;
+  return v + (terrain.asp != null ? `, orientée ${ASP[aspIdx(terrain.asp)]}` : '') + (braRisk(terrain.asp, terrain.ele) && terrain.cls ? ', orientation à risque selon le bulletin' : '') + (mo ? ', ' + munterTxt(mo) : '');
 }
 function renderTerrain(){
   const el = $('s-slope');
   if (terrain.cls == null){ $('tslope').textContent = '–'; $('tslope-tag').textContent = navigator.onLine ? 'pente inconnue ici' : 'sans réseau : télécharge les pentes'; el.style.borderLeftColor = 'transparent'; $('tslope-tag').className = 'tag'; return; }
   $('tslope').textContent = terrain.val != null ? String(Math.round(terrain.val)) : SLOPE_CLS[terrain.cls].lbl;
-  const risk = terrain.cls > 0 && braRisk(terrain.asp, terrain.ele);
-  $('tslope-tag').textContent = (terrain.asp != null ? `orientée ${ASPs[aspIdx(terrain.asp)]}` : 'par tranche de 5°') + (risk ? ', à risque (bulletin)' : `, ${terrain.src}`);
+  const mo = terrain.cls > 0 ? munterOver(terrain.val, terrain.cls, terrain.ele) : null;
+  const risk = (terrain.cls > 0 && braRisk(terrain.asp, terrain.ele)) || !!mo;
+  $('tslope-tag').textContent = (terrain.asp != null ? `orientée ${ASPs[aspIdx(terrain.asp)]}` : 'par tranche de 5°')
+    + (mo ? (mo.max ? `, > ${mo.max}° (risque ${mo.lvl})` : ', risque 5') : risk ? ', à risque (bulletin)' : `, ${terrain.src}`);
   $('tslope-tag').className = 'tag' + (risk ? ' risk' : '');
   el.style.borderLeftColor = SLOPE_CLS[terrain.cls].col || 'transparent';
   fitVals();
 }
 function terrainVoice(){
-  if (steepAl === 'off' || terrain.cls == null) return;
+  if (terrain.cls == null) return;
+  const mo = terrain.cls ? munterOver(terrain.val, terrain.cls, terrain.ele) : null, nowM = Date.now();
+  if (mo){
+    terrain.muT = nowM;
+    if (!terrain.muTold){ terrain.muTold = 1; terrain.told = Math.max(terrain.told, terrain.cls); beep(); say(terrainSpeech()); return; }
+  } else if (nowM - (terrain.muT || 0) > 60000) terrain.muTold = 0;
+  if (steepAl === 'off') return;
   const th = steepAl === '30' ? 1 : 2, now = Date.now();
   if (terrain.cls >= th){
     terrain.steepT = now;
@@ -2087,6 +2136,7 @@ async function terrainAhead(a){
     terrain.ahead.add(key);
     let extra = '';
     if (navigator.onLine){ try { const s = await demSlope(p.lat, p.lon); extra = `, orientée ${ASP[aspIdx(s.asp)]}` + (braRisk(s.asp, s.ele) ? ', orientation à risque selon le bulletin' : ''); } catch(e){} }
+    { const mo = munterOver(null, k, T.hasEle ? p.ele : null); if (mo) extra += ', ' + munterTxt(mo); }
     say(`Attention, pente du terrain de ${SLOPE_CLS[k].sp} dans ${sDist(d)}${extra}`);
     toast(`Pente du terrain ${SLOPE_CLS[k].lbl}° dans ${km(d)}`, 5000);
     return;
@@ -2128,7 +2178,10 @@ function stop(){
   saveRide(); updateNav(lastAlong);
   viewOn();
 }
-$('go').addEventListener('click', () => watchId == null ? start() : stop());
+$('go').addEventListener('click', () => {
+  if (watchId != null){ stop(); return; }
+  if (act === 'ski' && store.get('tvtt-skicheck', '') !== new Date().toLocaleDateString('fr-CA')) openCheck(); else start();
+});
 
 async function requestWake(){ try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){} }
 window.addEventListener('pagehide', () => checkpointRide(true));
@@ -2313,6 +2366,7 @@ function onPos(p){
   }
   updateNav(T ? lastAlong : null);
   if (!T) showFree();
+  turnCheck();
   terrainUpdate(here, displayAltitude);
   // En ski, le massif du bulletin se détermine mieux avec la vraie position : nouvel essai au premier point GPS
   if (act === 'ski' && !braFixTried){ braFixTried = true; if (!braChoice && (!bra || !bra.max || Date.now() - bra.t > 3600000 || !braAuto)){ braAuto = 0; loadBra(true, true); } }
@@ -2477,12 +2531,14 @@ function tPoint(){
   if (act === 'ski' && terrain.cls != null) parts.push(terrainSpeech());
   if (T && lastAlong != null && watchId != null){ const et = getEta(lastAlong); parts.push(`Arrivée vers ${sHm(et.arr)}`); }
   const c = compareNow(); if (c) parts.push(cmpText(c, true));
+  if (turnDate()) parts.push(turnSpeech());
   return parts.join('. ');
 }
 const answer = t => Promise.resolve(t).then(x => say(x, true));
 
 // ----- Reconnaissance des commandes -----
 const CMDS = [
+  [/\b(heure limite|limite)\b/, () => answer(turnSpeech())],
   [/\b(arrete d ecouter|arrete le micro|micro coupe|stop micro|coupe le micro)\b/, () => { say('Micro coupé', true); vcStop(true); }],
   [/\b(silence|tais toi|chut)\b/, () => { try { speechSynthesis.cancel(); } catch(e){} }],
   [/\bannonces? (coupees?|desactivees?|off)\b|\bcoupe les annonces\b/, () => { voiceOn = false; store.set('tvtt-voice', '0'); say('Annonces coupées', true); }],
@@ -2653,7 +2709,7 @@ function renderMenu(){
   else if (vc.err && typeof vc.err === 'string' && vc.err.length > 20) $('vc-hint').textContent = vc.err;
   seg('seg-act', act); $('act-hint').textContent = A().hint;
   renderLib(); $('rev').disabled = !trackRec;
-  renderRide(); renderLog();
+  renderRide(); renderLog(); renderTurn(); renderBackup();
   $('layer-list').innerHTML = '';
   layers.forEach((d, i) => {
     const b = document.createElement('button'); b.className = 'opt';
@@ -2740,6 +2796,7 @@ function endRide(){
   if (b.isValid()){ follow = false; map.fitBounds(b, fitPad()); }
   if (T) unloadTrack();                                         // la trace GPX quitte la carte (reste dans la bibliothèque)
   say(sayTxt);
+  backupReminder();
 }
 
 /* ---------- Météo (Open-Meteo) ---------- */
@@ -3041,6 +3098,175 @@ function renderBra(){
 }
 $('bra-massif').addEventListener('change', e => { braChoice = +e.target.value; store.set('tvtt-bra-massif', braChoice); loadBra(false); });
 $('bra-reload').addEventListener('click', () => { braAuto = 0; loadBra(true); });
+
+/* ---------- Heure limite de demi-tour ----------
+   Valable pour la journée où elle a été fixée. Le « sommet » est le point le plus haut de la trace. */
+const todayStr = () => new Date().toLocaleDateString('fr-CA');
+let turn = (() => { try { const o = JSON.parse(store.get('tvtt-turn', 'null')); return o && o.d === todayStr() ? o : null; } catch(e){ return null; } })();
+let turnTold = {};
+function setTurn(hhmm){
+  turn = hhmm ? {d:todayStr(), h:hhmm} : null; turnTold = {};
+  if (turn) store.set('tvtt-turn', JSON.stringify(turn)); else store.del('tvtt-turn');
+  renderTurn();
+}
+function turnDate(){
+  if (!turn || turn.d !== todayStr()) return null;
+  const [h, m] = turn.h.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); return d;
+}
+const hmTxt = d => `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+// Point le plus haut de la trace (null si la trace n'a pas d'altitude)
+function summitAlong(){
+  if (!T || !T.hasEle) return null;
+  let best = 0, be = -1e9;
+  T.pts.forEach((p, i) => { if (p.ele != null && p.ele > be){ be = p.ele; best = i; } });
+  return {a:T.cum[best], ele:be};
+}
+// Heure prévue au sommet, au rythme réel si on a assez avancé
+function summitEta(){
+  const s = summitAlong();
+  if (!s || lastAlong == null || lastAlong > s.a - 50) return null;
+  const a = lastAlong, i = idxAt(a), j = idxAt(s.a);
+  let h = modelHours(s.a - a, T.cumUp[j] - T.cumUp[i], T.cumDown[j] - T.cumDown[i]), factor = 1;
+  if (sess && sess.moving > 600 && a - sess.along0 > 1000){
+    const i0 = idxAt(sess.along0), mh = modelHours(a - sess.along0, T.cumUp[i] - T.cumUp[i0], T.cumDown[i] - T.cumDown[i0]);
+    if (mh > 0.05) factor = clamp(sess.moving / 3600 / mh, 0.4, 2.5);
+  }
+  return {arr:new Date(Date.now() + h * factor * 3600000), ele:s.ele, sure:factor !== 1};
+}
+function turnSpeech(){
+  const td = turnDate();
+  if (!td) return 'Pas d’heure limite fixée';
+  const e = summitEta(), past = summitAlong() && lastAlong != null && lastAlong >= summitAlong().a - 50;
+  let t = `Heure limite ${sHm(td)}`;
+  if (past) t += '. Sommet passé';
+  else if (e) t += `. Sommet prévu vers ${sHm(e.arr)}` + (e.arr > td ? ', après l’heure limite' : '');
+  return t;
+}
+function turnCheck(){
+  const td = turnDate();
+  if (!td || watchId == null) return;
+  const now = Date.now(), s = summitAlong();
+  if (s && lastAlong != null && lastAlong >= s.a - 50) return;          // sommet atteint : plus d'alerte
+  const e = summitEta();
+  if (now >= td){
+    if (!turnTold.at || (now - turnTold.at > 15 * 60000 && (turnTold.n || 0) < 3)){
+      turnTold.at = now; turnTold.n = (turnTold.n || 0) + 1;
+      beep(); say(`Heure limite atteinte, ${sHm(td)}. Fais demi-tour` + (e ? `. Le sommet était prévu vers ${sHm(e.arr)}` : ''), true);
+      toast(`Heure limite ${hmTxt(td)} atteinte : demi-tour`, 8000);
+    }
+    return;
+  }
+  if (!turnTold.soon && td - now < 30 * 60000){
+    turnTold.soon = 1;
+    say(`Heure limite dans ${Math.max(1, Math.round((td - now) / 60000))} minutes` + (e ? `. Sommet prévu vers ${sHm(e.arr)}` : ''), true);
+  }
+  // Rythme insuffisant : prévenu une fois, puis encore si le retard s'aggrave de 15 min
+  if (e && e.sure && e.arr > td){
+    const late = (e.arr - td) / 60000;
+    if (late > 5 && (turnTold.late == null || late > turnTold.late + 15)){
+      turnTold.late = late; beep();
+      say(`À ce rythme, sommet vers ${sHm(e.arr)}, après ton heure limite de ${sHm(td)}`, true);
+      toast(`Sommet prévu ${hmTxt(e.arr)}, après la limite ${hmTxt(td)}`, 7000);
+    }
+  }
+}
+setInterval(turnCheck, 30000);
+function renderTurn(){
+  const td = turnDate();
+  ['turn-time', 'ck-turn'].forEach(id => { const el = $(id); if (el && document.activeElement !== el) el.value = td ? turn.h : ''; });
+  const h = $('turn-hint'); if (!h) return;
+  const s = summitAlong();
+  h.textContent = (td ? `Limite : ${hmTxt(td)}, aujourd’hui seulement. ` : 'Aucune heure limite aujourd’hui. ')
+    + (s ? `Le sommet est le point le plus haut de la trace (${fr(Math.round(s.ele))} m). ` : 'Sans trace avec altitudes, l’app annonce seulement l’heure limite. ')
+    + 'L’app prévient 30 min avant, si ton rythme ne te permet plus d’arriver au sommet à temps, puis à l’heure limite.';
+}
+$('turn-time').addEventListener('change', e => { setTurn(e.target.value); if (turn) toast('Heure limite ' + turn.h.replace(':', ' h ')); });
+$('turn-clear').addEventListener('click', () => { setTurn(null); toast('Heure limite retirée'); });
+
+/* ---------- Méthode de réduction (Munter) : pente maximale selon le niveau du bulletin ---------- */
+const MUNTER_MAX = [null, null, 40, 35, 30, 0];                 // niveau 2 : 40°, 3 : 35°, 4 : 30°, 5 : pas de sortie
+function munterLevel(ele){
+  if (!bra || !bra.max || (bra.valid && Date.now() - new Date(bra.valid) > 12 * 3600000)) return null;  // bulletin trop vieux
+  const l = braLevelAt(ele); return l && l >= 2 ? l : null;
+}
+// Renvoie {lvl, max} si la pente dépasse la limite, sinon null. val en degrés, ou cls (tranche de 5°) sans réseau.
+function munterOver(val, cls, ele){
+  const lvl = munterLevel(ele); if (!lvl) return null;
+  const max = MUNTER_MAX[lvl];
+  const v = val != null ? val : cls ? [0, 30, 35, 40, 45][cls] : null;
+  if (v == null) return null;
+  return (val != null ? v > max : v >= max) ? {lvl, max} : null;
+}
+const munterTxt = o => o.max ? `au-delà de ${o.max} degrés, limite pour un risque ${o.lvl}` : 'risque 5 : sortie déconseillée';
+
+/* ---------- Liste de départ en ski ---------- */
+const CK_ITEMS = [['dva', 'DVA allumé, en émission'], ['kit', 'Pelle et sonde dans le sac'], ['grp', 'Test DVA du groupe fait'],
+  ['bra', 'Bulletin d’avalanche lu'], ['tel', 'Téléphone chargé, itinéraire laissé à un proche']];
+function openCheck(){
+  const lv = bra && bra.max ? `<small>${bra.massif} : ${bra.max} sur 5, ${DANGER[bra.max]}</small>` : '<small>Bulletin pas encore chargé</small>';
+  $('ck-list').innerHTML = CK_ITEMS.map(([k, t]) => `<label class="ck"><input type="checkbox" data-k="${k}"><span>${t}${k === 'bra' ? lv : ''}</span></label>`).join('');
+  renderTurn();
+  $('ck-go').disabled = true;
+  $('ck-list').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
+    $('ck-go').disabled = ![...$('ck-list').querySelectorAll('input')].every(x => x.checked);
+  }));
+  $('skicheck').hidden = false;
+  if (!bra || !bra.max) loadBra(false).then(() => { const s = $('ck-list').querySelector('[data-k="bra"] + span small'); if (s && bra && bra.max) s.textContent = `${bra.massif} : ${bra.max} sur 5, ${DANGER[bra.max]}`; });
+}
+function closeCheck(go){
+  $('skicheck').hidden = true;
+  if (!go) return;
+  store.set('tvtt-skicheck', todayStr());
+  start();
+}
+$('ck-turn').addEventListener('change', e => setTurn(e.target.value));
+$('ck-go').addEventListener('click', () => closeCheck(true));
+$('ck-skip').addEventListener('click', () => closeCheck(true));
+$('ck-bra').addEventListener('click', () => { $('skicheck').hidden = true; $('sheet').hidden = false; renderMenu(); setTimeout(() => $('bra')?.scrollIntoView({block:'start'}), 100); });
+$('ck-cancel').addEventListener('click', () => closeCheck(false));
+
+/* ---------- Sauvegarde et restauration ---------- */
+const BK_SKIP = /^tvtt-(bera-data|bra|dlz-\d+|cur-fix|headup-v2)$/;
+async function backupNow(){
+  const st = {};
+  try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k.startsWith('tvtt-') && !BK_SKIP.test(k)) st[k] = localStorage.getItem(k); } } catch(e){}
+  const data = {app:'Traces', v:1, date:new Date().toISOString(), tracks:await idb.all(), rides:await idb.rides.all(), store:st};
+  const d = new Date(), fname = `Traces sauvegarde ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  const file = new File([JSON.stringify(data)], fname, {type:'application/json'});
+  let ok = false;
+  if (navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file], title:fname}); ok = true; } catch(e){ if (e.name === 'AbortError') return; }
+  }
+  if (!ok){ const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+  store.set('tvtt-backup', String(Date.now()));
+  toast(`Sauvegarde prête : ${data.tracks.length} traces, ${data.rides.length} sorties. Range-la dans Fichiers ou iCloud.`, 5000);
+  renderBackup();
+}
+async function restoreFile(f){
+  let data;
+  try { data = JSON.parse(await f.text()); } catch(e){ toast('Ce fichier n’est pas une sauvegarde de Traces'); return; }
+  if (!data || data.app !== 'Traces' || !Array.isArray(data.tracks)){ toast('Ce fichier n’est pas une sauvegarde de Traces'); return; }
+  if (!confirm(`Restaurer la sauvegarde du ${new Date(data.date).toLocaleDateString('fr-FR')} ?\n${data.tracks.length} traces et ${(data.rides || []).length} sorties.\n\nElles s’ajoutent à celles du téléphone (une trace ou sortie identique est remplacée). Tes réglages sont repris.`)) return;
+  try {
+    for (const t of data.tracks) await idb.put(t);
+    for (const r of data.rides || []) await idb.rides.put(r);
+    for (const [k, v] of Object.entries(data.store || {})) if (k.startsWith('tvtt-') && !BK_SKIP.test(k) && k !== 'tvtt-ride') store.set(k, v);
+  } catch(e){ toast('Restauration incomplète : ' + (e.message || e)); return; }
+  toast('Sauvegarde restaurée', 2500);
+  setTimeout(() => location.reload(), 1500);
+}
+function renderBackup(){
+  const t = +store.get('tvtt-backup', 0), el = $('bk-info'); if (!el) return;
+  el.textContent = t ? `Dernière sauvegarde le ${new Date(t).toLocaleDateString('fr-FR', {day:'numeric', month:'long', year:'numeric'})}.` : 'Aucune sauvegarde faite depuis ce téléphone.';
+  el.classList.toggle('bra-old', !t || Date.now() - t > 30 * 86400000);
+}
+// Rappel discret après une sortie si la dernière sauvegarde date de plus de 30 jours
+function backupReminder(){
+  const t = +store.get('tvtt-backup', 0);
+  if (Date.now() - t > 30 * 86400000) setTimeout(() => toast('Pense à sauvegarder ton carnet : Menu, Sauvegarde', 5000), 6000);
+}
+$('bk-save').addEventListener('click', backupNow);
+$('bk-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFile(f); });
 
 /* ---------- Cartes hors ligne ---------- */
 function renderOffline(){
