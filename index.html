@@ -159,10 +159,18 @@ body.big .sheet button,body.big .sheet .filebtn{min-height:64px;font-size:21px}
   #actpick .card{width:min(460px,56vw);max-height:100vh;overflow:auto;border-radius:24px 0 0 24px;
     padding:16px calc(env(safe-area-inset-right,0px) + 16px) 16px 16px}
   #actpick .acts{grid-template-columns:1fr}
-  #actpick .actbtn{min-height:64px}
+  #actpick .actbtn{min-height:56px;padding:6px 14px}
+  #actpick .actbtn b{font-size:28px}
+  #actpick .card > p{margin:0 0 8px}
+  #actpick .helpbtn{min-height:48px;margin:0 0 10px;padding:6px 14px}
+  #actpick .helpbtn small{display:none}
 }
 #help{z-index:1700}
 .acts{display:grid;gap:10px}
+.helpbtn{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;min-height:64px;margin:0 0 16px;padding:10px 16px;text-align:left;border:2px solid var(--vis);border-radius:14px;background:transparent;color:var(--ink)}
+.helpbtn svg{width:34px;height:34px;flex:none;color:var(--vis)}
+.helpbtn b{display:block;font-size:22px;line-height:1.15}
+.helpbtn small{display:block;font-weight:400;font-size:17px;color:var(--muted)}
 .actbtn{flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:72px;padding:10px 16px;text-align:left;border-width:2px}
 .actbtn b{font-family:var(--num);font-size:34px;line-height:1}
 .actbtn small{font-weight:400;font-size:18px;color:var(--muted)}
@@ -525,7 +533,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 20 décembre 2026 (n° 19)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 20 décembre 2026 (n° 20)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -647,13 +655,13 @@ body.compact .sub{display:none}
   </svg>
   <div class="brand"><h1>Traces</h1><p>VTT, randonnée, ski de rando</p></div>
   <div class="card">
+    <button class="helpbtn" id="help-open2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 6v13.5" stroke="currentColor" stroke-width="2"/></svg><span><b>Mode d’emploi</b><small>Comment utiliser Traces, en 8 points</small></span></button>
     <p>Quelle activité aujourd’hui ?</p>
     <div class="acts">
       <button class="actbtn" data-v="vtt"><b>VTT</b><small>Pente de la trace en %, vitesse</small></button>
       <button class="actbtn" data-v="rando"><b>Randonnée</b><small>Pente en %, temps de marche</small></button>
       <button class="actbtn" data-v="ski"><b>Ski de rando</b><small>Pente en degrés, pentes du terrain</small></button>
     </div>
-    <button class="link" id="help-open2" style="margin-top:14px;width:100%;border:none;text-decoration:underline;color:var(--muted)">Mode d’emploi</button>
   </div>
 </div>
 
@@ -778,7 +786,9 @@ body.compact .sub{display:none}
       </table>
       <ul>
         <li><b>Zones d’avalanches connues</b> (CLPA) : où des avalanches sont déjà descendues, dès le zoom 12.</li>
-        <li><b>Bulletin</b> : niveau de 1 à 5 et orientations dangereuses, dans le Menu (clé Météo-France à coller une fois).</li>
+        <li><b>Bulletin</b> : niveau de 1 à 5 et orientations dangereuses, dans le Menu. Il se met à jour tout seul.</li>
+        <li><b>Limite selon le bulletin</b> : en rouge et à la voix au-delà de 40° (risque 2), 35° (risque 3) ou 30° (risque 4), selon ton altitude.</li>
+        <li><b>Avant de partir</b> : au premier Démarrer du jour, une liste à cocher (DVA, pelle, sonde, test du groupe, bulletin) et l’heure limite.</li>
         <li><b>Alertes</b> à la voix en entrant dans une pente raide, et environ 300 m avant sur la trace. Seuil : Menu, Alerte pente du terrain.</li>
       </ul>
       <p>Ces aides ne remplacent ni le bulletin complet ni ton jugement.</p>
@@ -786,6 +796,7 @@ body.compact .sub{display:none}
 
     <details><summary>6. Sécurité</summary><div class="body">
       <p>En haut du Menu, <b>Secours</b> : tes coordonnées, <b>Appeler le 112</b>, ta position par <b>SMS</b>.</p>
+      <p><b>Heure limite de demi-tour</b> (Menu) : l’app prévient 30 min avant, si ton rythme te fait arriver au sommet trop tard, puis à l’heure limite. Dis « heure limite » pour l’entendre.</p>
     </div></details>
 
     <details><summary>7. Après la sortie</summary><div class="body">
@@ -793,6 +804,7 @@ body.compact .sub{display:none}
         <li>Menu, Ma sortie, <b>Terminer la sortie</b> : le résumé s’affiche.</li>
         <li>La sortie se range dans le <b>Carnet de sorties</b> (Menu), avec les totaux de la saison et de l’année.</li>
         <li>Dans le carnet : <b>Exporter</b> envoie le GPX, <b>Suivre</b> la recharge comme trace.</li>
+        <li>Une fois par mois : Menu, <b>Sauvegarde</b>, et range le fichier dans Fichiers ou iCloud.</li>
       </ol>
       <p><b>Revenir sur mes pas</b> (Menu, Ma sortie) te guide jusqu’au départ. Quand tu refais une trace, touche l’écran pour voir ton avance ou ton retard sur la dernière fois.</p>
     </div></details>
