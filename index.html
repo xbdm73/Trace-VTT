@@ -546,14 +546,6 @@ body.compact .sub{display:none}
       <button id="bra-reload">Actualiser</button>
       <a class="filebtn" href="https://meteofrance.com/meteo-montagne" target="_blank" rel="noopener">Bulletin complet</a>
     </div>
-    <details class="bra-key" id="bra-key-box"><summary>Clé API Météo-France</summary>
-      <input type="password" id="bra-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle ta clé ici">
-      <div class="row">
-        <button class="primary" id="bra-key-save">Enregistrer</button>
-        <button id="bra-key-del" class="danger">Effacer</button>
-      </div>
-      <p class="hint">La clé reste dans ce téléphone : elle n’est jamais envoyée sur GitHub.</p>
-    </details>
     </div>
 
     <h3>Zoom devant moi</h3>
@@ -882,7 +874,7 @@ body.compact .sub{display:none}
       <p>En haut de l’écran, à la place de la vitesse, s’affiche la <b>pente du terrain sous tes pieds</b>, avec son orientation et un liseré de la couleur de la carte. Avec du réseau en France, elle est calculée en degrés sur le relief IGN au mètre près. Sans réseau, l’app lit la carte des pentes enregistrée et donne la tranche (par exemple 35–40°). Si l’orientation fait partie de celles signalées par le bulletin, l’indication passe en rouge.</p>
       <p>L’app annonce à la voix quand tu entres dans une pente raide, et environ 300 m avant une pente raide du terrain sur ta trace. Choisis le seuil (30° ou 35°) dans <b>Menu, Alerte pente du terrain</b>.</p>
       <p>La couche <b>Zones d’avalanches connues</b> (CLPA) montre où des avalanches sont déjà descendues, jusqu’à leurs limites extrêmes. Elle complète les pentes : une zone d’arrivée peut être sous une pente de moins de 30°.</p>
-      <p>Le <b>bulletin d’avalanche</b> de Météo-France s’affiche dans le Menu : niveau de danger de 1 à 5, altitudes et orientations les plus dangereuses (en rouge sur la rose). Le massif est choisi d’après ta position ou ta trace ; tu peux le changer. Il faut une clé API Météo-France, gratuite, à coller une fois dans le Menu. Le dernier bulletin reste lisible sans réseau.</p>
+      <p>Le <b>bulletin d’avalanche</b> de Météo-France s’affiche dans le Menu : niveau de danger de 1 à 5, altitudes et orientations les plus dangereuses (en rouge sur la rose). Le massif est choisi d’après ta position ou ta trace ; tu peux le changer. Il se met à jour tout seul, sans clé ni réglage : quand il paraît vers 16 h, celui du lendemain s’affiche aussi. Le dernier bulletin reste lisible sans réseau.</p>
       <p>Ces aides ne remplacent ni le bulletin complet ni ton jugement sur place.</p>
     </div></details>
 
@@ -2323,7 +2315,7 @@ function onPos(p){
   if (!T) showFree();
   terrainUpdate(here, displayAltitude);
   // En ski, le massif du bulletin se détermine mieux avec la vraie position : nouvel essai au premier point GPS
-  if (act === 'ski' && !braFixTried && braKey()){ braFixTried = true; if (!braChoice && (!bra || !bra.max || Date.now() - bra.t > 3600000 || !braAuto)){ braAuto = 0; loadBra(true, true); } }
+  if (act === 'ski' && !braFixTried){ braFixTried = true; if (!braChoice && (!bra || !bra.max || Date.now() - bra.t > 3600000 || !braAuto)){ braAuto = 0; loadBra(true, true); } }
 
   if (displayAltitude != null){
     $('alt').textContent = String(Math.round(displayAltitude));
@@ -2444,7 +2436,7 @@ function tEta(){
   return et.started ? `Arrivée prévue vers ${sHm(et.arr)}` + (et.late ? ', après le coucher du soleil' : '') : `Durée estimée ${dur(et.remH).replace('h', 'heure').replace('min', 'minutes')}`;
 }
 function tBra(){
-  if (!bra || !bra.max) return braKey() ? 'Pas de bulletin d’avalanche chargé. Ouvre le Menu avec du réseau' : 'Pas de clé Météo-France pour le bulletin d’avalanche';
+  if (!bra || !bra.max) return 'Pas de bulletin d’avalanche chargé. Ouvre le Menu avec du réseau';
   const o = bra.pente ? ASP.filter((_, i) => bra.pente[i]) : [];
   return `Risque d’avalanche ${bra.max} sur 5, ${DANGER[bra.max]}` + (o.length ? `. Orientations les plus dangereuses : ${o.join(', ')}` : '')
     + (bra.valid && new Date(bra.valid) < new Date() ? '. Attention, bulletin périmé' : '');
@@ -2858,107 +2850,144 @@ function renderPS(){
 }
 $('ps-resort').addEventListener('change', e => { psChoice = e.target.value; renderPS(); });
 
-/* ---------- Bulletin d'avalanche (Météo-France, API DPBRA) ---------- */
-const MF_API = 'https://public-api.meteofrance.fr/public/DPBRA/v1/';
-const MASSIFS = [[1,'Chablais'],[2,'Aravis'],[3,'Mont-Blanc'],[4,'Bauges'],[5,'Beaufortain'],[6,'Haute-Tarentaise'],[7,'Chartreuse'],
-  [8,'Belledonne'],[9,'Maurienne'],[10,'Vanoise'],[11,'Haute-Maurienne'],[12,'Grandes-Rousses'],[13,'Thabor'],[14,'Vercors'],
-  [15,'Oisans'],[16,'Pelvoux'],[17,'Queyras'],[18,'Dévoluy'],[19,'Champsaur'],[20,'Embrunais-Parpaillon'],[21,'Ubaye'],
-  [22,'Haut-Var Haut-Verdon'],[23,'Mercantour'],[40,'Cinto-Rotondo'],[41,'Renoso-Incudine'],[64,'Pays basque'],[65,'Aspe-Ossau'],
-  [66,'Haute-Bigorre'],[67,'Aure-Louron'],[68,'Luchonnais'],[69,'Couserans'],[70,'Haute-Ariège'],[71,'Andorre'],
-  [72,'Orlu Saint-Barthélemy'],[73,'Capcir-Puymorens'],[74,'Cerdagne-Canigou']];
+/* ---------- Bulletin d'avalanche (Météo-France, sans clé) ----------
+   bera.json est mis à jour toutes les 30 minutes par une GitHub Action (.github/workflows/bera.yml)
+   depuis le serveur public de l'EAWS, qui reprend les bulletins de Météo-France. */
+const BERA_URLS = ['https://raw.githubusercontent.com/xbdm73/trace-vtt/main/bera.json', './bera.json'];
+const EAWS_URL = d => `https://static.avalanche.report/eaws_bulletins/${d}/${d}-FR.json`;
+// [code, nom, latitude, longitude du centre du massif]
+const MASSIFS = [[1,'Chablais',46.25,6.65],[2,'Aravis',45.90,6.45],[3,'Mont-Blanc',45.92,6.88],[4,'Bauges',45.65,6.12],
+  [5,'Beaufortain',45.70,6.55],[6,'Haute-Tarentaise',45.55,6.90],[7,'Chartreuse',45.35,5.80],[8,'Belledonne',45.25,6.00],
+  [9,'Maurienne',45.25,6.35],[10,'Vanoise',45.40,6.70],[11,'Haute-Maurienne',45.30,7.00],[12,'Grandes-Rousses',45.12,6.13],
+  [13,'Thabor',45.10,6.55],[14,'Vercors',44.95,5.50],[15,'Oisans',44.95,6.15],[16,'Pelvoux',44.88,6.40],[17,'Queyras',44.72,6.85],
+  [18,'Dévoluy',44.65,5.90],[19,'Champsaur',44.70,6.20],[20,'Embrunais-Parpaillon',44.50,6.50],[21,'Ubaye',44.45,6.75],
+  [22,'Haut-Var Haut-Verdon',44.20,6.70],[23,'Mercantour',44.12,7.15],[40,'Cinto-Rotondo',42.30,8.95],[41,'Renoso-Incudine',41.95,9.20],
+  [64,'Pays basque',43.00,-0.95],[65,'Aspe-Ossau',42.90,-0.50],[66,'Haute-Bigorre',42.85,0.05],[67,'Aure-Louron',42.82,0.40],
+  [68,'Luchonnais',42.78,0.62],[69,'Couserans',42.82,1.10],[70,'Haute-Ariège',42.70,1.65],[71,'Andorre',42.55,1.55],
+  [72,'Orlu Saint-Barthélemy',42.75,1.95],[73,'Capcir-Puymorens',42.60,1.95],[74,'Cerdagne-Canigou',42.47,2.25]];
 const DANGER = ['', 'faible', 'limité', 'marqué', 'fort', 'très fort'];
+const LVL = {low:1, moderate:2, considerable:3, high:4, very_high:5};
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-const braKey = () => store.get('tvtt-mf-key', '');
 let braChoice = +store.get('tvtt-bra-massif', 0);           // 0 = automatique
-let braPolys = null, braAuto = 0, braBusy = false, braMsg = '', braTold = false;
+let braAuto = 0, braBusy = false, braMsg = '', braTold = false, braNext = null;
 let bra = null; try { bra = JSON.parse(store.get('tvtt-bra', 'null')); } catch(e){}
+let beraData = null; try { beraData = JSON.parse(store.get('tvtt-bera-data', 'null')); } catch(e){}
+store.del('tvtt-mf-key'); store.del('tvtt-bra-polys');      // ancienne version avec clé API
 
-async function mfGet(path){
-  let r;
-  try { r = await fetch(MF_API + path, {headers:{apikey:braKey(), accept:'*/*'}, cache:'no-store'}); }
-  catch(e){ throw new Error('net'); }
-  if (r.status === 401 || r.status === 403) throw new Error('key');
-  if (r.status === 404 || r.status === 204) throw new Error('none');
-  if (!r.ok) throw new Error('http ' + r.status);
-  return r;
-}
-function inRing(lon, lat, ring){
-  let ins = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++){
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) ins = !ins;
-  }
-  return ins;
-}
-function inGeom(lon, lat, g){
-  if (!g) return false;
-  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-  return polys.some(p => inRing(lon, lat, p[0]) && !p.slice(1).some(h => inRing(lon, lat, h)));
-}
-async function loadMassifPolys(){
-  if (braPolys) return braPolys;
-  try { const c = JSON.parse(store.get('tvtt-bra-polys', 'null')); if (c && c.length){ braPolys = c; return c; } } catch(e){}
-  const j = await (await mfGet('liste-massifs')).json();
-  const list = [];
-  for (const f of (j.features || [])){
-    const p = f.properties || {}, id = +(p.code ?? p.id ?? p.code_massif ?? p.massif_id);
-    if (id && f.geometry) list.push({id, g:f.geometry});
-  }
-  braPolys = list;
-  try { store.set('tvtt-bra-polys', JSON.stringify(list)); } catch(e){}
-  return list;
-}
 function braWhere(){
   if (lastFix && Date.now() - lastFix.t < 3 * 3600000) return lastFix;
   if (T) return T.pts[0];
   if (lastFix) return lastFix;
   const c = map.getCenter(); return {lat:c.lat, lon:c.lng};
 }
-async function findMassif(){
+// Massif le plus proche (centre à moins de 45 km)
+function findMassif(){
   const p = braWhere();
   if (!p) return 0;
-  try { const m = (await loadMassifPolys()).find(m => inGeom(p.lon, p.lat, m.g)); return m ? m.id : 0; }
-  catch(e){ return 0; }
+  let best = 0, bd = 45;
+  for (const [id, , la, lo] of MASSIFS){
+    const d = Math.hypot((p.lat - la) * 111, (p.lon - lo) * 111 * Math.cos(la * Math.PI / 180));
+    if (d < bd){ bd = d; best = id; }
+  }
+  return best;
 }
-function parseBra(txt){
-  const d = new DOMParser().parseFromString(txt, 'application/xml');
-  if (d.querySelector('parsererror')) throw new Error('none');
-  const root = d.documentElement, R = d.querySelector('CARTOUCHERISQUE RISQUE') || d.querySelector('RISQUE');
-  if (!R) throw new Error('none');
-  const n = k => { const v = parseInt(R.getAttribute(k), 10); return isNaN(v) || v < 1 || v > 5 ? null : v; };
-  const P = d.querySelector('CARTOUCHERISQUE PENTE') || d.querySelector('PENTE');
-  const alt = {SW:'SO', W:'O', NW:'NO'};
-  const pente = P ? ['N','NE','E','SE','S','SW','W','NW'].map(k => (P.getAttribute(k) ?? P.getAttribute(alt[k]) ?? '') === 'true') : null;
-  const tx = sel => (d.querySelector(sel)?.textContent || '').trim();
-  const r1 = n('RISQUE1'), r2 = n('RISQUE2');
+const ymdParis = d => new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Paris'}).format(d);
+const plainTxt = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, '’').replace(/&quot;/g, '"')
+  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+function findAsp(o){
+  if (!o || typeof o !== 'object') return null;
+  if (Array.isArray(o.aspects)) return o.aspects;
+  for (const v of Object.values(o)){ const r = findAsp(v); if (r) return r; }
+  return null;
+}
+// Secours si bera.json est inaccessible : lecture directe du serveur de l'EAWS (même format que la GitHub Action)
+async function eawsDirect(){
+  const days = {}, now = Date.now();
+  for (const d of [ymdParis(new Date(now)), ymdParis(new Date(now + 86400000))]){
+    try {
+      const r = await fetch(EAWS_URL(d), {cache:'no-store'});
+      if (!r.ok) continue;
+      const l = ((await r.json()).bulletins || []).map(b => {
+        const reg = (b.regions || []).map(x => x.regionID).find(x => /^FR-\d+$/.test(x));
+        if (!reg) return null;
+        const asp = findAsp(b.customData?.MeteoFrance?.avalancheProneLocation);
+        return {id:+reg.slice(3), pub:b.publicationTime || '', start:b.validTime?.startTime || '', end:b.validTime?.endTime || '',
+          ratings:(b.dangerRatings || []).map(x => ({v:LVL[x.mainValue] || 0, lo:x.elevation?.lowerBound ?? null, hi:x.elevation?.upperBound ?? null, p:x.validTimePeriod || 'all_day'})).filter(x => x.v),
+          aspects: asp ? ['N','NE','E','SE','S','SW','W','NW'].map(a => asp.includes(a)) : null,
+          text: plainTxt(b.highlights), activity: plainTxt(b.avalancheActivity?.comment).slice(0, 2500), snowpack: plainTxt(b.snowpackStructure?.comment).slice(0, 1500)};
+      }).filter(Boolean);
+      if (l.length) days[d] = l;
+    } catch(e){}
+  }
+  if (!Object.keys(days).length) throw new Error('net');
+  return {updated: new Date().toISOString(), days};
+}
+async function fetchBera(){
+  for (const u of BERA_URLS){
+    try {
+      const r = await fetch(u + '?t=' + Math.floor(Date.now() / 300000), {cache:'no-store'});
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j && j.days && Date.now() - new Date(j.updated) < 36 * 3600000) return j;   // à jour (moins de 36 h)
+    } catch(e){}
+  }
+  return eawsDirect();
+}
+// Transforme un bulletin EAWS en niveaux haut / bas comme sur le BERA papier
+function toBra(b){
+  const hi = [], lo = [], all = [];
+  for (const r of b.ratings){ (r.lo != null ? hi : r.hi != null ? lo : all).push(r); }
+  const mx = a => a.length ? Math.max(...a.map(r => r.v)) : null;
+  const pmUp = ['hi','lo','all'].some((k, i) => { const a = [hi, lo, all][i];
+    const am = a.filter(r => r.p === 'earlier').map(r => r.v), pm = a.filter(r => r.p === 'later').map(r => r.v);
+    return am.length && pm.length && Math.max(...pm) > Math.max(...am); });
+  let r1, r2 = null, loc1 = '', loc2 = '', seuil = null;
+  if (hi.length && lo.length){
+    const thr = hi[0].lo; seuil = parseInt(thr, 10) || null;
+    r1 = Math.max(mx(hi), mx(all) || 0); r2 = Math.max(mx(lo), mx(all) || 0);
+    loc1 = '>' + thr; loc2 = '<' + thr;
+  } else r1 = mx(hi) || mx(lo) || mx(all);
   return {
-    massif: root.getAttribute('MASSIF') || '', r1, r2, max: n('RISQUEMAXI') || Math.max(r1 || 0, r2 || 0) || null,
-    loc1: R.getAttribute('LOC1') || '', loc2: R.getAttribute('LOC2') || '', comment: (R.getAttribute('COMMENTAIRE') || '').trim(),
-    seuil: parseInt(R.getAttribute('ALTITUDE'), 10) || null,
-    pente, valid: tx('DateValidite') || root.getAttribute('DATEECHEANCE') || '', issued: root.getAttribute('DATEBULLETIN') || '',
-    resume: tx('STABILITE TITRE') || tx('RESUME')
+    massif: massifName(b.id), r1, r2, max: Math.max(r1 || 0, r2 || 0) || null, loc1, loc2, seuil, pmUp,
+    pente: b.aspects, valid: b.end, issued: b.pub,
+    comment: b.text || (b.activity || '').split('\n')[0] || '', activity: b.activity || '', snowpack: b.snowpack || ''
   };
 }
+// Bulletin en cours pour un massif (et celui du lendemain s'il est déjà paru)
+function pickBulletins(id){
+  if (!beraData || !beraData.days) return [null, null];
+  const l = Object.values(beraData.days).flat().filter(b => b.id === id && b.end).sort((a, b) => new Date(a.end) - new Date(b.end));
+  const now = Date.now(), i = l.findIndex(b => new Date(b.end) > now);
+  const cur = i >= 0 ? l[i] : l[l.length - 1] || null;
+  return [cur, i >= 0 && l[i + 1] ? l[i + 1] : null];
+}
 async function loadBra(force, announce){
-  if (!braKey() || braBusy) { renderBra(); return; }
-  braAuto = braChoice ? braAuto : await findMassif();
+  if (braBusy){ renderBra(); return; }
+  braAuto = braChoice ? braAuto : findMassif();
   const id = braChoice || braAuto;
-  if (!id){ braMsg = 'Massif inconnu ici : choisis-le dans la liste, ou lance le suivi.'; renderBra(); return; }
-  if (!force && bra && bra.id === id && Date.now() - bra.t < 60 * 60000){ renderBra(); return; }
-  braBusy = true; braMsg = 'Chargement du bulletin…'; renderBra();
-  try {
-    const b = parseBra(await (await mfGet('massif/BRA?id-massif=' + id + '&format=xml')).text());
-    bra = Object.assign(b, {id, t:Date.now()}); braMsg = '';
-    store.set('tvtt-bra', JSON.stringify(bra));
-    if (announce && !braTold && bra.max){ braTold = true; toast(`Risque d’avalanche ${bra.max} sur 5 (${DANGER[bra.max]}), ${bra.massif || massifName(id)}`, 5000); }
-  } catch(e){
-    braMsg = e.message === 'key' ? 'Clé refusée par Météo-France : vérifie-la ou génère-en une nouvelle.'
-      : e.message === 'none' ? 'Pas de bulletin pour ce massif aujourd’hui (le bulletin paraît de novembre à mai).'
-      : e.message === 'net' ? 'Météo-France ne répond pas (réseau absent ou accès bloqué par le navigateur).'
-      : 'Erreur Météo-France (' + e.message + ').';
-    if (bra && bra.id !== id) bra = null;
+  if (!id){ braMsg = 'Pas de massif suivi ici : choisis-le dans la liste, ou lance le suivi.'; renderBra(); return; }
+  const fresh = beraData && beraData.t && Date.now() - beraData.t < 30 * 60000;
+  if (force || !fresh){
+    braBusy = true; braMsg = 'Chargement du bulletin…'; renderBra();
+    try {
+      beraData = Object.assign(await fetchBera(), {t:Date.now()}); braMsg = '';
+      try { store.set('tvtt-bera-data', JSON.stringify(beraData)); } catch(e){}
+    } catch(e){ braMsg = 'Pas de réseau : dernier bulletin enregistré.'; }
+    braBusy = false;
   }
-  braBusy = false; renderBra();
+  const [cur, next] = pickBulletins(id);
+  if (cur){
+    bra = Object.assign(toBra(cur), {id, t:Date.now()});
+    braNext = next ? toBra(next) : null;
+    store.set('tvtt-bra', JSON.stringify(bra));
+    if (announce && !braTold && bra.max){ braTold = true; toast(`Risque d’avalanche ${bra.max} sur 5 (${DANGER[bra.max]}), ${bra.massif}`, 5000); }
+  } else {
+    if (bra && bra.id !== id) bra = null;
+    braNext = null;
+    if (!braMsg) braMsg = 'Pas de bulletin pour ce massif en ce moment (le BERA paraît de novembre à mai).';
+  }
+  renderBra();
 }
 const massifName = id => (MASSIFS.find(m => m[0] === id) || [0, 'massif ' + id])[1];
 function fmtDate(s){
@@ -2989,10 +3018,6 @@ function renderBra(){
   const autoLbl = 'Automatique' + (braAuto ? ' (' + massifName(braAuto) + ')' : '');
   sel.innerHTML = `<option value="0">${autoLbl}</option>` + MASSIFS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
   sel.value = String(braChoice);
-  if (!braKey()){
-    box.innerHTML = '<p class="hint">Pour afficher le niveau de danger ici, colle ta clé API Météo-France juste en dessous.</p>';
-    $('bra-key-box').open = true; return;
-  }
   let h = '';
   if (bra && bra.max){
     const old = bra.valid && new Date(bra.valid) < new Date();
@@ -3003,25 +3028,19 @@ function renderBra(){
       <div><b>Danger ${DANGER[bra.max]}</b><span class="bl">${bra.massif || massifName(bra.id)}<small>${bra.valid ? 'valable jusqu’au ' + fmtDate(bra.valid) : ''}</small></span></div>
       ${bra.pente ? roseSvg(bra.pente) : ''}</div>`;
     if (zones) h += `<p class="bra-txt">${zones}</p>`;
+    if (bra.pmUp) h += '<p class="bra-txt bra-old">Le risque augmente dans la journée.</p>';
     if (old) h += '<p class="bra-txt bra-old">Bulletin périmé : actualise avec du réseau.</p>';
-    if (bra.comment) h += `<p class="bra-txt">${bra.comment.replace(/</g, '&lt;')}</p>`;
+    if (bra.comment) h += `<p class="bra-txt">${esc(bra.comment)}</p>`;
+    if (braNext && braNext.max) h += `<p class="bra-txt"><b style="display:inline">Demain : ${braNext.max} sur 5</b> (${DANGER[braNext.max]})${braNext.r2 && braNext.r2 !== braNext.r1 ? `, ${braNext.r1} ${locTxt(braNext.loc1)}, ${braNext.r2} ${locTxt(braNext.loc2)}` : ''}.</p>`;
+    if (bra.activity || bra.snowpack) h += `<details class="bra-key"><summary>Détails du bulletin</summary>${bra.activity ? `<p class="bra-txt">${esc(bra.activity).replace(/\n/g, '<br>')}</p>` : ''}${bra.snowpack ? `<p class="bra-txt"><b style="display:inline">Manteau neigeux.</b> ${esc(bra.snowpack).replace(/\n/g, '<br>')}</p>` : ''}</details>`;
     if (bra.pente) h += '<p class="hint">En rouge sur la rose : les orientations les plus dangereuses.</p>';
   }
   if (braMsg) h += `<p class="hint">${braMsg}</p>`;
+  h += '<p class="hint">Bulletin de Météo-France, mis à jour tout seul (relais EAWS). Le massif automatique est le plus proche de ta position ou de ta trace : vérifie-le près d’une limite de massif.</p>';
   box.innerHTML = h || '<p class="hint">Appuie sur Actualiser.</p>';
 }
-$('bra-massif').addEventListener('change', e => { braChoice = +e.target.value; store.set('tvtt-bra-massif', braChoice); loadBra(true); });
+$('bra-massif').addEventListener('change', e => { braChoice = +e.target.value; store.set('tvtt-bra-massif', braChoice); loadBra(false); });
 $('bra-reload').addEventListener('click', () => { braAuto = 0; loadBra(true); });
-$('bra-key-save').addEventListener('click', () => {
-  const k = $('bra-key').value.trim();
-  if (!k){ toast('Colle d’abord ta clé'); return; }
-  store.set('tvtt-mf-key', k); $('bra-key').value = ''; $('bra-key-box').open = false;
-  toast('Clé enregistrée sur ce téléphone'); loadBra(true);
-});
-$('bra-key-del').addEventListener('click', () => {
-  if (!confirm('Effacer la clé Météo-France de ce téléphone ?')) return;
-  store.del('tvtt-mf-key'); store.del('tvtt-bra'); bra = null; braMsg = ''; renderBra();
-});
 
 /* ---------- Cartes hors ligne ---------- */
 function renderOffline(){
