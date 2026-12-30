@@ -55,8 +55,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var
 #s-slope .tag{display:block;font-weight:600}
 #s-slope .tag.risk{color:var(--warn);font-weight:700}
 body.ski #s-slope{display:flex} body.ski #s-spd{display:none}
-#ps-box,#bt-box{display:none} body.ski #ps-box,body.ski #bt-box{display:block}
-.slopes{mix-blend-mode:multiply}
+#ps-box{display:none} body.ski #ps-box{display:block}
+.rk{display:inline-block;width:44px;height:28px;border:1px solid var(--muted);border-radius:5px;vertical-align:middle;margin-right:8px;background-color:#EFC98A}
+.rk1{background-image:repeating-linear-gradient(135deg,#111 0 1.4px,transparent 1.4px 11px)}
+.rk2{background-image:repeating-linear-gradient(135deg,#111 0 2px,transparent 2px 5.6px)}
+.rk3{background-image:repeating-linear-gradient(135deg,#111 0 2px,transparent 2px 5.6px),repeating-linear-gradient(45deg,#111 0 2px,transparent 2px 5.6px)}
+.rk0{background-color:#E9ECE6;background-image:radial-gradient(#111 1.7px,transparent 2px);background-size:8px 8px}
+.rkl{display:grid;gap:8px;margin:0 0 10px;font-size:19px;line-height:1.35} .rkl div{display:grid;grid-template-columns:52px 1fr;align-items:center}
+.slopes,.lidar{mix-blend-mode:multiply} body.lidar-seul .lidar{mix-blend-mode:normal}
 #s-alt{grid-area:alt}
 #s-rest{grid-area:rest}
 #s-alt .val,#s-rest .val{font-size:58px}
@@ -530,10 +536,6 @@ body.compact .sub{display:none}
       <button id="rev">Inverser le sens</button>
     </div>
     <button class="primary" id="plan-open" style="width:100%;margin-bottom:6px">Créer un itinéraire</button>
-    <div id="bt-box">
-      <a class="filebtn" id="bt-link" href="https://map.breaktrail.app/" target="_blank" rel="noopener" style="width:100%">Préparer sur BreakTrail</a>
-      <p class="hint" style="margin:6px 0">Ouvre la carte BreakTrail sur la zone affichée ici. Une fois l’itinéraire prêt, exporte-le en GPX, puis reviens ici et touche <b>Ouvrir un GPX</b>. Il faut du réseau.</p>
-    </div>
     <button id="notrack" style="width:100%;margin-bottom:6px">Rouler sans trace</button>
     <div class="lib" id="lib"></div>
 
@@ -545,7 +547,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 30 décembre 2026 (n° 21)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 30 décembre 2026 (n° 22)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -561,6 +563,13 @@ body.compact .sub{display:none}
 
     <h3>Fond de carte</h3>
     <div class="opts" id="layer-list"></div>
+    <h3>Relief LiDAR</h3>
+    <div class="seg three" id="seg-lidar">
+      <button data-v="off">Masquer</button>
+      <button data-v="carte">Sur la carte</button>
+      <button data-v="seul">Seul</button>
+    </div>
+    <p class="hint">Le sol nu en relief ombré, sans les arbres : talus, combes, barres et vieux chemins (IGN LiDAR HD en France, swisstopo en Suisse). « Seul » cache la carte. Là où l’IGN n’a pas encore publié le relevé, la carte reste sans relief.</p>
     <div id="ov-sec">
     <h3>Pentes du terrain</h3>
     <div class="seg" id="seg-ov">
@@ -568,6 +577,19 @@ body.compact .sub{display:none}
       <button data-v="on">Afficher</button>
     </div>
     <p class="hint">Inclinaison du terrain à partir de 30° : jaune 30 à 35°, orange 35 à 40°, rouge 40 à 45°, violet au-delà (IGN en France, swisstopo en Suisse). À utiliser pour le risque d’avalanche, avec le bulletin du jour. Pour l’avoir nette sans réseau, télécharge la zone avec la trace chargée : les pentes sont alors enregistrées jusqu’au zoom 17.</p>
+    <h3>Pentes à risque du jour</h3>
+    <div class="seg" id="seg-risk">
+      <button data-v="off">Masquer</button>
+      <button data-v="on">Afficher</button>
+    </div>
+    <p class="hint"><b id="risk-info"></b></p>
+    <div class="rkl">
+      <div><i class="rk rk1"></i><span><b>Vigilance</b> : un seul critère, l’orientation ou la pente</span></div>
+      <div><i class="rk rk2"></i><span><b>Limite dépassée</b>, dans une orientation signalée</span></div>
+      <div><i class="rk rk3"></i><span><b>Limite dépassée de 5° ou plus</b>, dans une orientation signalée</span></div>
+      <div><i class="rk rk0"></i><span><b>Sous une pente à risque</b> : une avalanche peut arriver ici</span></div>
+    </div>
+    <p class="hint">Limite selon le risque du jour : 40° en risque 2, 35° en risque 3, 30° en risque 4. Les points apparaissent à partir du zoom 13. <b>Sans motif ne veut pas dire sans danger</b> : le bulletin vaut pour tout un massif, et la carte ne voit pas la neige.</p>
     <h3>Alerte pente du terrain</h3>
     <div class="seg three" id="seg-steepal">
       <button data-v="30">Dès 30°</button>
@@ -801,6 +823,9 @@ body.compact .sub{display:none}
         <tr><td><span class="sw" style="background:#8E44AD"></span>Violet</td><td>plus de 45°</td></tr>
       </table>
       <ul>
+        <li><b>Pentes à risque du jour</b> : hachures noires sur les pentes que le bulletin désigne. Plus elles sont serrées, plus c’est sérieux. Des <b>points</b> marquent les zones où une avalanche peut arriver : ne t’y arrête pas.</li>
+        <li><b>Sans motif ne veut pas dire sans danger</b> : lis le bulletin complet et observe sur place.</li>
+        <li><b>Relief LiDAR</b> (Menu, Sur la carte ou Seul) : le sol en relief ombré, sans les arbres.</li>
         <li><b>Zones d’avalanches connues</b> (CLPA) : où des avalanches sont déjà descendues, dès le zoom 12.</li>
         <li><b>Bulletin</b> : niveau de 1 à 5 et orientations dangereuses, dans le Menu. Il se met à jour tout seul.</li>
         <li><b>Limite selon le bulletin</b> : en rouge et à la voix au-delà de 40° (risque 2), 35° (risque 3) ou 30° (risque 4), selon ton altitude.</li>
@@ -833,7 +858,7 @@ body.compact .sub{display:none}
         <tr><td>Carte floue ou blanche sans réseau</td><td>Télécharge la zone avant de partir</td></tr>
         <tr><td>La pente affiche « – »</td><td>Sans réseau : télécharge les pentes avec la trace chargée</td></tr>
         <tr><td>Le micro ne marche pas</td><td>Utilise les boutons des écouteurs</td></tr>
-        <tr><td>Pas de bulletin</td><td>Vérifie la clé Météo-France, avec du réseau</td></tr>
+        <tr><td>Pas de bulletin</td><td>Menu, Bulletin d’avalanche, Actualiser, avec du réseau</td></tr>
         <tr><td>Pas de voix</td><td>Monte le volume ; vérifie Menu, Annonces vocales</td></tr>
         <tr><td>Nouvelle version absente</td><td>Ferme complètement Traces avec du réseau, puis rouvre-la</td></tr>
       </table>
@@ -898,7 +923,8 @@ body.compact .sub{display:none}
       <ul>
         <li>La trace est <b>colorée selon la pente</b> : vert, bleu, orange puis rouge quand ça monte ou descend fort. Les seuils dépendent de l’activité : VTT 5, 8 et 12 % ; randonnée 10, 20 et 30 % ; ski 15, 22 et 30°. La légende est dans le Menu.</li>
         <li>Les petites <b>flèches</b> blanches indiquent le sens de parcours.</li>
-        <li>Ton parcours réel se dessine en <b>bleu foncé</b>.</li>
+        <li>Ton parcours réel se dessine en <b>pointillés roses bordés de blanc</b>.</li>
+        <li>Le <b>Relief LiDAR</b> (Menu, sous Fond de carte) montre le sol nu en relief ombré, sans les arbres : <b>Sur la carte</b> le mêle au fond, <b>Seul</b> cache la carte. Il couvre la Suisse et la plus grande partie de la France.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
         <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte (c’est le réglage par défaut, en portrait comme en paysage) ; ta position reste en bas de l’écran. Touche-le encore pour revenir au nord en haut.</li>
       </ul>
@@ -931,6 +957,8 @@ body.compact .sub{display:none}
         <li>appuie sur <b>Télécharger</b> et attends la fin de la barre.</li>
       </ul>
       <p>Sans réseau, au-delà du niveau téléchargé, la carte est agrandie et un peu floue. OpenStreetMap ne peut pas être téléchargé.</p>
+      <p>Le <b>Relief LiDAR</b> (Menu, sous Fond de carte) montre le sol nu en relief ombré, seul ou mêlé à la carte. S’il est affiché au moment de télécharger, il est enregistré avec la carte.</p>
+      <p>En ski, les pentes et les <b>pentes à risque du jour</b> sont aussi enregistrées si elles sont affichées. Ouvre l’app avec du réseau avant de partir pour avoir le dernier bulletin.</p>
     </div></details>
 
     <details><summary>11. Ski de randonnée</summary><div class="body">
@@ -940,9 +968,26 @@ body.compact .sub{display:none}
       <p><b>Limite selon le bulletin</b> (méthode de réduction) : avec un risque 2, l’app signale les pentes de plus de 40° ; avec un risque 3, plus de 35° ; avec un risque 4, plus de 30°. Le niveau pris en compte est celui de ton altitude. L’indication passe en rouge et l’app l’annonce à la voix. C’est un repère simple, pas une garantie : la pente au-dessus de toi compte aussi.</p>
       <p><b>Avant de partir</b> : en ski, le premier Démarrer de la journée ouvre une courte liste (DVA, pelle et sonde, test du groupe, bulletin, téléphone) et propose de fixer l’heure limite. « Démarrer quand même » passe la liste.</p>
       <p><b>Heure limite de demi-tour</b> (Menu, aussi en VTT et randonnée) : l’app prévient 30 min avant, puis si ton rythme réel te fait arriver au sommet après l’heure limite, puis à l’heure limite. Le sommet est le point le plus haut de la trace. Dis « heure limite » pour l’entendre. Elle ne vaut que pour la journée.</p>
+      <p><b>Pentes à risque du jour</b> (Menu) croise la carte des pentes avec le bulletin, à partir du zoom 11 :</p>
+      <div class="rkl">
+      <div><i class="rk rk1"></i><span><b>Vigilance</b> : un seul critère, l’orientation ou la pente</span></div>
+      <div><i class="rk rk2"></i><span><b>Limite dépassée</b>, dans une orientation signalée</span></div>
+      <div><i class="rk rk3"></i><span><b>Limite dépassée de 5° ou plus</b>, dans une orientation signalée</span></div>
+      <div><i class="rk rk0"></i><span><b>Sous une pente à risque</b> : une avalanche peut arriver ici</span></div>
+    </div>
+      <p>La <b>limite</b> est de 40° en risque 2, 35° en risque 3 et 30° en risque 4, au niveau de danger de l’altitude concernée. En risque 5, toute pente de plus de 30° dans une orientation signalée a le motif le plus fort. Quand le risque change dans la journée, c’est le plus élevé qui compte.</p>
+      <p>Les <b>points</b> marquent le terrain, même plat, qu’une avalanche partie d’une pente hachurée pourrait atteindre. L’app suit la descente jusqu’à un angle de 24° entre le départ et l’arrivée. Ils apparaissent à partir du zoom 13, quelques secondes après les hachures. Ne t’arrête pas dans ces zones.</p>
+      <p><b>Limites à connaître</b> :</p>
+      <ul>
+        <li><b>Sans motif ne veut pas dire sans danger.</b> Une très grosse avalanche peut aller plus loin que les points.</li>
+        <li>La carte ne connaît ni le vent, ni la neige fraîche, ni les couches fragiles, ni la forêt.</li>
+        <li>L’altitude et l’orientation viennent d’un relief à environ 25 m : un petit talus ou une petite combe peut manquer.</li>
+        <li>Un seul massif est utilisé, celui indiqué dans le Menu : vérifie-le près d’une limite de massif.</li>
+        <li>En risque 1, ou si le bulletin est périmé depuis plus de 12 h, aucun motif ne s’affiche.</li>
+        <li>Aucun guide n’a validé ces motifs. Ils servent à repérer les passages à étudier, pas à décider.</li>
+      </ul>
       <p>La couche <b>Zones d’avalanches connues</b> (CLPA) montre où des avalanches sont déjà descendues, jusqu’à leurs limites extrêmes. Elle complète les pentes : une zone d’arrivée peut être sous une pente de moins de 30°.</p>
       <p>Le <b>bulletin d’avalanche</b> de Météo-France s’affiche dans le Menu : niveau de danger de 1 à 5, altitudes et orientations les plus dangereuses (en rouge sur la rose). Le massif est choisi d’après ta position ou ta trace ; tu peux le changer. Il se met à jour tout seul, sans clé ni réglage : quand il paraît vers 16 h, celui du lendemain s’affiche aussi. Le dernier bulletin reste lisible sans réseau.</p>
-      <p><b>Préparer sur BreakTrail</b> (Menu, Mes traces) ouvre la carte BreakTrail sur la zone affichée dans Traces, pour y tracer un itinéraire. Exporte-le ensuite en GPX et charge-le avec <b>Ouvrir un GPX</b>. Un itinéraire proposé automatiquement ne tient pas compte de l’état réel de la neige : vérifie-le avec les pentes et le bulletin.</p>
       <p>Ces aides ne remplacent ni le bulletin complet ni ton jugement sur place.</p>
     </div></details>
 
@@ -1055,7 +1100,13 @@ const overlays = [
   {url:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png', maxNative:17, kb:8, attr:'Pentes © swisstopo'}
 ];
 // Couleurs franches multipliées avec la carte : les pentes restent nettes et les courbes de niveau lisibles
-overlays.forEach(o => o.l = L.tileLayer(o.url, {maxZoom:ZMAX, maxNativeZoom:o.maxNative, opacity:.85, className:'slopes', attribution:o.attr}));
+overlays.forEach(o => o.l = L.tileLayer(o.url, {maxZoom:ZMAX, maxNativeZoom:o.maxNative, opacity:.85, zIndex:3, className:'slopes', attribution:o.attr}));
+// Relief ombré du sol nu, issu des relevés LiDAR
+const lidars = [
+  {url:'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png', maxNative:18, attr:'LiDAR HD © IGN'},
+  {url:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissalti3d-reliefschattierung/default/current/3857/{z}/{x}/{y}.png', maxNative:17, attr:'swissALTI3D © swisstopo'}
+];
+lidars.forEach(o => o.l = L.tileLayer(o.url, {maxZoom:ZMAX, maxNativeZoom:o.maxNative, zIndex:2, className:'lidar', attribution:o.attr}));
 // CLPA (INRAE) diffusée en WMS par Géorisques : une image par tuile, pour pouvoir l'enregistrer hors ligne
 const CLPA = {min:12, maxNative:15};
 CLPA.urlFor = (z, x, y) => {
@@ -1064,18 +1115,23 @@ CLPA.urlFor = (z, x, y) => {
   return 'https://mapsref.brgm.fr/wxs/georisques/risques?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=CLPA_temoignage,CLPA_interpretation&STYLES=&CRS=EPSG:3857&BBOX='
     + bb + '&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true';
 };
-CLPA.l = new (L.TileLayer.extend({getTileUrl(c){ return CLPA.urlFor(c.z, c.x, c.y); }}))('', {minZoom:CLPA.min, maxZoom:ZMAX, maxNativeZoom:CLPA.maxNative, opacity:.6, attribution:'CLPA © INRAE, Géorisques'});
+CLPA.l = new (L.TileLayer.extend({getTileUrl(c){ return CLPA.urlFor(c.z, c.x, c.y); }}))('', {minZoom:CLPA.min, maxZoom:ZMAX, maxNativeZoom:CLPA.maxNative, opacity:.6, zIndex:5, attribution:'CLPA © INRAE, Géorisques'});
 
 let layerIdx = +store.get('tvtt-layer', 0) % layers.length;
 let ovOn = act === 'ski' && store.get('tvtt-ov-ski', 'on') === 'on';
 let clpaOn = act === 'ski' && store.get('tvtt-clpa-ski', 'on') === 'on';
+let lidarMode = store.get('tvtt-lidar', 'off');               // off, carte (mêlé au fond) ou seul
 const map = L.map('map', {zoomControl:false, zoomSnap:0.25, touchZoom:'center', doubleClickZoom:'center', attributionControl:false, rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
 L.control.attribution({position:'bottomleft'}).addTo(map);
 layers[layerIdx].l.addTo(map);
 const lay = () => layers[layerIdx];
+var riskReady;                                                   // vrai une fois le bulletin et la couche « à risque » prêts
 function applyOverlay(){
+  document.body.classList.toggle('lidar-seul', lidarMode === 'seul');
+  lidars.forEach(o => { o.l.setOpacity(lidarMode === 'seul' ? 1 : .6); lidarMode === 'off' ? map.removeLayer(o.l) : o.l.addTo(map); });
   overlays.forEach(o => ovOn ? o.l.addTo(map) : map.removeLayer(o.l));
   clpaOn ? CLPA.l.addTo(map) : map.removeLayer(CLPA.l);
+  if (riskReady) riskSync();
 }
 applyOverlay();
 
@@ -2074,7 +2130,7 @@ function tileData(url){
   })().catch(() => null);
   pxCache.set(url, p);
   p.then(v => { if (!v) pxCache.delete(url); });
-  if (pxCache.size > 48) pxCache.delete(pxCache.keys().next().value);
+  if (pxCache.size > 96) pxCache.delete(pxCache.keys().next().value);
   return p;
 }
 function hueClass(r, g, b, a){
@@ -2731,7 +2787,7 @@ onSeg('seg-blk', v => { blkMove = v === '1'; store.set('tvtt-blkmove', v); seg('
 
 function renderMenu(){
   renderSOS(); refreshFix();
-  seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS(); renderBT();
+  seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS();
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
   seg('seg-ahead', AHEAD); seg('seg-blk', blkMove ? 1 : 0); $('blk-sec').style.display = act === 'vtt' ? 'none' : '';
   if (!SR) $('vc-hint').textContent = 'Ce navigateur ne propose pas la reconnaissance vocale. Utilise les boutons des écouteurs.';
@@ -2747,8 +2803,10 @@ function renderMenu(){
     b.onclick = () => setLayer(i);
     $('layer-list').appendChild(b);
   });
+  seg('seg-lidar', lidarMode);
   $('ov-sec').hidden = act !== 'ski';
   seg('seg-ov', ovOn ? 'on' : 'off');
+  seg('seg-risk', riskOn ? 'on' : 'off');
   seg('seg-steepal', steepAl);
   seg('seg-clpa', clpaOn ? 'on' : 'off');
   if (act === 'ski') loadBra(false);
@@ -2777,6 +2835,7 @@ function setAct(v){
 onSeg('seg-act', v => { setAct(v); renderMenu(); });
 onSeg('seg-clpa', v => { clpaOn = v === 'on'; store.set('tvtt-clpa-ski', v); applyOverlay(); renderMenu(); });
 onSeg('seg-steepal', v => { steepAl = v; store.set('tvtt-steep-al', v); terrain.told = 0; renderMenu(); });
+onSeg('seg-lidar', v => { lidarMode = v; store.set('tvtt-lidar', v); applyOverlay(); renderMenu(); });
 onSeg('seg-ov', v => { ovOn = v === 'on'; store.set('tvtt-ov-ski', v); applyOverlay(); renderMenu(); });
 onSeg('seg-color', v => { colorMode = v; store.set('tvtt-color', v); drawTrack(); drawProfile(lastAlong); renderMenu(); });
 onSeg('seg-big', v => { document.body.classList.toggle('big', v === '1'); store.set('tvtt-big', v); layout(); renderMenu(); });
@@ -2933,12 +2992,6 @@ function renderPS(){
   $('ps-hint').textContent = (ref ? (psChoice ? '' : 'Station la plus proche ' + (T ? 'du départ de la trace' : 'de ta position') + '. ') : 'Charge une trace ou lance le suivi pour choisir la station la plus proche. ')
     + (far ? 'Aucune station suivie à moins de 40 km : la prévision peut être peu représentative. ' : '')
     + 'Cumuls de neige prévus au sommet de la station, en anglais. Il faut du réseau.';
-}
-// BreakTrail n'a pas d'API publique et interdit la reprise de ses données : on ouvre sa carte au même endroit.
-// at = latitude, longitude, zoom, inclinaison, orientation (son zoom a un cran de moins que celui de Leaflet)
-function renderBT(){
-  const c = map.getCenter(), z = Math.min(15, Math.max(5, map.getZoom() - 1));
-  $('bt-link').href = `https://map.breaktrail.app/?at=${c.lat.toFixed(4)},${c.lng.toFixed(4)},${z.toFixed(1)},0,0`;
 }
 $('ps-resort').addEventListener('change', e => { psChoice = e.target.value; renderPS(); });
 
@@ -3130,6 +3183,7 @@ function renderBra(){
   if (braMsg) h += `<p class="hint">${braMsg}</p>`;
   h += '<p class="hint">Bulletin de Météo-France, mis à jour tout seul (relais EAWS). Le massif automatique est le plus proche de ta position ou de ta trace : vérifie-le près d’une limite de massif.</p>';
   box.innerHTML = h || '<p class="hint">Appuie sur Actualiser.</p>';
+  if (riskReady) riskSync();
 }
 $('bra-massif').addEventListener('change', e => { braChoice = +e.target.value; store.set('tvtt-bra-massif', braChoice); loadBra(false); });
 $('bra-reload').addEventListener('click', () => { braAuto = 0; loadBra(true); });
@@ -3234,6 +3288,161 @@ function munterOver(val, cls, ele){
 }
 const munterTxt = o => o.max ? `au-delà de ${o.max} degrés, limite pour un risque ${o.lvl}` : 'risque 5 : sortie déconseillée';
 
+/* ---------- Pentes à risque du jour : carte des pentes croisée avec le bulletin (hachures) ----------
+   Pente : couleur de la carte des pentes. Altitude et orientation : relief Terrain Tiles (maille d'environ 25 m).
+   Même règle que l'indication sous les pieds : orientation du bulletin (risque 2 et plus) et limite de pente de Munter. */
+const DEM = {max:13, url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'};
+let riskOn = store.get('tvtt-risk-ski', 'on') === 'on', riskKey = '';
+// 0 rien, 1 vigilance (orientation signalée OU limite atteinte), 2 les deux, 3 les deux avec 5° de plus que la limite
+function riskAt(cls, asp, ele){
+  const lvl = munterLevel(ele);
+  if (!cls || !lvl) return 0;
+  const over = [0, 30, 35, 40, 45][cls] - MUNTER_MAX[lvl];
+  const named = !bra.pente || asp == null || bra.pente[aspIdx(asp)];   // orientation inconnue : comptée comme signalée, par prudence
+  if (over < 0) return named ? 1 : 0;
+  return !named ? 1 : over >= 5 ? 3 : 2;
+}
+// Tuiles de pentes au zoom demandé, sinon celles d'un zoom plus faible (hors réseau)
+async function riskSlopes(z, x, y){
+  for (let up = 0; up <= 4; up++){
+    const l = (await Promise.all(overlays.map(o => tileData(tileUrl(o, z - up, x >> up, y >> up))))).filter(Boolean);
+    if (l.length) return {l, up};
+  }
+  return null;
+}
+// Altitude et orientation sur une grille de 32 x 32 cases par tuile
+async function riskRelief(z, x, y){
+  const up = Math.max(0, z - DEM.max), k = 2 ** up, dz = z - up, d = await tileData(tileUrl(DEM, dz, x >> up, y >> up));
+  if (!d) return null;
+  const W = d.width, e = (px, py) => { const i = (clamp(py, 0, W - 1) * W + clamp(px, 0, W - 1)) * 4; return d.data[i] * 256 + d.data[i + 1] + d.data[i + 2] / 256 - 32768; };
+  const out = [];
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++){
+    const px = Math.floor(((x % k) + (i + .5) / 32) / k * W), py = Math.floor(((y % k) + (j + .5) / 32) / k * W);
+    const x0 = Math.max(0, px - 1), x1 = Math.min(W - 1, px + 1), y0 = Math.max(0, py - 1), y1 = Math.min(W - 1, py + 1);
+    const gx = (e(x1, py) - e(x0, py)) / (x1 - x0), gy = (e(px, y1) - e(px, y0)) / (y1 - y0);
+    out.push({ele:e(px, py), asp:gx || gy ? (deg(Math.atan2(-gx, gy)) + 360) % 360 : null});
+  }
+  return out;
+}
+/* Zones d'arrivée : depuis chaque pente hachurée, une ligne d'énergie descend de 24° vers l'aval (angle retenu pour
+   AutoATES, NHESS 2024). Tout terrain sous cette ligne peut être atteint. Calcul par tuile de zoom 13, cases d'environ
+   27 m, avec une marge de 2,5 km autour de la tuile. Ni la forêt, ni la quantité de neige ne sont prises en compte. */
+const RUN = {z:13, n:128, m:96, tan:Math.tan(24 * Math.PI / 180), cache:new Map(), chain:Promise.resolve(), fail:false};
+async function runoutCalc(tx, ty){
+  const n = RUN.n, m = RUN.m, W = n + 2 * m, N = W * W, ele = new Float32Array(N).fill(NaN), cls = new Uint8Array(N);
+  let center = false;
+  await Promise.all([-1, 0, 1].flatMap(dy => [-1, 0, 1].map(async dx => {
+    const X = tx + dx, Y = ty + dy;
+    const [d, ...sl] = await Promise.all([tileData(tileUrl(DEM, RUN.z, X, Y)), ...overlays.map(o => tileData(tileUrl(o, RUN.z, X, Y)))]);
+    if (!d) return;
+    if (!dx && !dy) center = sl.some(Boolean);
+    for (let j = 0; j < n; j++){
+      const gy = m + dy * n + j; if (gy < 0 || gy >= W) continue;
+      for (let i = 0; i < n; i++){
+        const gx = m + dx * n + i; if (gx < 0 || gx >= W) continue;
+        const g = gy * W + gx; let h = 0, c = 0;
+        for (let q = 0; q < 4; q++){
+          const px = i * 2 + (q & 1), py = j * 2 + (q >> 1), k = (py * d.width + px) * 4;
+          h += d.data[k] * 256 + d.data[k + 1] + d.data[k + 2] / 256 - 32768;
+          for (const t of sl) if (t){
+            const r = t.width / 256, u = (Math.floor(py * r) * t.width + Math.floor(px * r)) * 4;
+            c = Math.max(c, hueClass(t.data[u], t.data[u + 1], t.data[u + 2], t.data[u + 3]) || 0);
+          }
+        }
+        ele[g] = h / 4; cls[g] = c;
+      }
+    }
+  })));
+  if (!center) return null;
+  await new Promise(r => setTimeout(r));                          // laisse la carte respirer entre deux calculs
+  const lat = deg(Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + .5) / 2 ** RUN.z)))), cell = 40075016.7 * Math.cos(rad(lat)) / 2 ** RUN.z / n;
+  const E = new Float64Array(N).fill(-1e9), src = new Uint8Array(N), heap = [];
+  const push = (g, e) => { let i = heap.length; heap.push([e, g]); while (i){ const p = (i - 1) >> 1; if (heap[p][0] >= e) break; heap[i] = heap[p]; i = p; } heap[i] = [e, g]; };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length){ let i = 0; for (;;){ let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] > heap[c][0]) c++; if (heap[c][0] <= last[0]) break; heap[i] = heap[c]; i = c; } heap[i] = last; } return top; };
+  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++){
+    const g = y * W + x; if (!cls[g] || !(ele[g] > -500)) continue;
+    const gx = ele[g + 1] - ele[g - 1], gy = ele[g + W] - ele[g - W], asp = gx || gy ? (deg(Math.atan2(-gx, gy)) + 360) % 360 : null;
+    if (riskAt(cls[g], Number.isFinite(asp) ? asp : null, ele[g])){ src[g] = 1; E[g] = ele[g]; push(g, ele[g]); }
+  }
+  const D = [[1, 1], [-1, 1], [W, 1], [-W, 1], [W + 1, Math.SQRT2], [W - 1, Math.SQRT2], [-W + 1, Math.SQRT2], [-W - 1, Math.SQRT2]];
+  while (heap.length){
+    const [e, g] = pop(); if (e < E[g]) continue;
+    const x = g % W, y = (g - x) / W; if (!x || !y || x === W - 1 || y === W - 1) continue;
+    let best = 0;
+    for (const [o, l] of D){ const s = (ele[g] - ele[g + o]) / (l * cell); if (s > best) best = s; }
+    for (const [o, l] of D){
+      const h = g + o, z = ele[h]; if (!(z > -500)) continue;
+      if (best > .18 && (ele[g] - z) / (l * cell) < best * .5) continue;   // en pente, l'écoulement suit la descente ; à plat, il s'étale
+      const ne = e - RUN.tan * l * cell;
+      if (ne > z && ne > E[h]){ E[h] = ne; push(h, ne); }
+    }
+  }
+  const out = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){ const g = (j + m) * W + i + m; out[j * n + i] = E[g] > -1e8 && !src[g] ? 1 : 0; }
+  return out;
+}
+function runout(tx, ty){
+  const k = tx + '/' + ty;
+  if (RUN.cache.has(k)) return RUN.cache.get(k);
+  const p = RUN.chain = RUN.chain.then(() => RUN.cache.get(k) === p ? runoutCalc(tx, ty) : null).catch(() => null);
+  RUN.cache.set(k, p);
+  p.then(v => { if (RUN.cache.get(k) !== p) return; if (!v) RUN.cache.delete(k); if (RUN.fail !== !v){ RUN.fail = !v; $('risk-info').textContent = riskInfo(); } });
+  if (RUN.cache.size > 40) RUN.cache.delete(RUN.cache.keys().next().value);
+  return p;
+}
+async function riskDraw(cv, {z, x, y}){
+  if (munterLevel(null) == null) return;                         // pas de bulletin valable, ou risque 1 partout
+  const [sl, rel] = await Promise.all([riskSlopes(z, x, y), riskRelief(z, x, y)]);
+  if (!sl) return;
+  const k = 2 ** sl.up, g = cv.getContext('2d'), memo = new Map(), clsAt = (i, j) => {
+    let c = 0;
+    for (const d of sl.l){
+      const X = Math.floor(((x % k) + (i + .5) / 256) / k * d.width), Y = Math.floor(((y % k) + (j + .5) / 256) / k * d.height), n = (Y * d.width + X) * 4;
+      c = Math.max(c, hueClass(d.data[n], d.data[n + 1], d.data[n + 2], d.data[n + 3]) || 0);
+    }
+    return c;
+  };
+  const paint = run => {
+    const img = g.createImageData(256, 256), u = 2 ** (z - RUN.z);
+    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++){
+      const a = (i + j) & 7, b = (i - j) & 7, dot = run && (i & 7) < 3 && (j & 7) < 3;
+      if (a > 2 && b > 2 && !dot) continue;
+      const cls = clsAt(i, j), c = (j >> 3) * 32 + (i >> 3), key = c * 5 + cls;
+      let v = 0;
+      if (cls){ if (!memo.has(key)) memo.set(key, riskAt(cls, rel && rel[c].asp, rel && rel[c].ele)); v = memo.get(key); }
+      const on = v === 1 ? ((i + j) & 15) < 2 : v === 2 ? a < 3 : v === 3 ? a < 3 || b < 3
+        : dot && run[Math.floor(((y % u) + j / 256) / u * RUN.n) * RUN.n + Math.floor(((x % u) + i / 256) / u * RUN.n)];
+      if (on){ const n = (j * 256 + i) * 4; img.data[n] = img.data[n + 1] = img.data[n + 2] = 15; img.data[n + 3] = 215; }
+    }
+    g.putImageData(img, 0, 0);
+  };
+  paint(null);                                                   // les hachures d'abord, les points dès qu'ils sont calculés
+  if (z >= RUN.z){ const u = z - RUN.z; runout(x >> u, y >> u).then(r => { if (r) paint(r); }).catch(() => {}); }
+}
+const riskLayer = new (L.GridLayer.extend({createTile(c, done){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  riskDraw(cv, c).catch(() => {}).then(() => done(null, cv));
+  return cv;
+}}))({minZoom:11, maxZoom:ZMAX, maxNativeZoom:16, zIndex:6, className:'risk', attribution:'Altitudes © Mapzen, EU-DEM Copernicus (UE)'});
+function riskInfo(){
+  if (!bra || !bra.max) return 'Bulletin pas encore chargé : pas de motifs.';
+  if (bra.valid && Date.now() - new Date(bra.valid) > 12 * 3600000) return 'Bulletin périmé : pas de motifs. Actualise-le avec du réseau.';
+  return `${bra.massif}, risque ${bra.max} sur 5${bra.valid ? ', jusqu’au ' + fmtDate(bra.valid) : ''}.` + (bra.max < 2 ? ' En risque 1, aucun motif.' : RUN.fail ? ' Zones d’arrivée non calculées ici : relief ou pentes manquants.' : '');
+}
+function riskSync(){
+  const on = act === 'ski' && riskOn, info = riskInfo();
+  $('risk-info').textContent = info;
+  const key = JSON.stringify([bra && bra.valid && Date.now() - new Date(bra.valid) > 12 * 3600000, bra && bra.id, bra && [bra.r1, bra.r2, bra.loc1, bra.pente]]);
+  if (!on) map.removeLayer(riskLayer);
+  else if (!map.hasLayer(riskLayer)) riskLayer.addTo(map);
+  else if (key !== riskKey){ RUN.cache.clear(); riskLayer.redraw(); }
+  riskKey = key;
+}
+riskReady = true; riskSync();
+setInterval(riskSync, 10 * 60000);
+window.addEventListener('online', () => { if (map.hasLayer(riskLayer)) riskLayer.redraw(); });
+onSeg('seg-risk', v => { riskOn = v === 'on'; store.set('tvtt-risk-ski', v); applyOverlay(); renderMenu(); });
+
 /* ---------- Liste de départ en ski ---------- */
 const CK_ITEMS = [['dva', 'DVA allumé, en émission'], ['kit', 'Pelle et sonde dans le sac'], ['grp', 'Test DVA du groupe fait'],
   ['bra', 'Bulletin d’avalanche lu'], ['tel', 'Téléphone chargé, itinéraire laissé à un proche']];
@@ -3307,7 +3516,7 @@ $('bk-file').addEventListener('change', e => { const f = e.target.files[0]; e.ta
 function renderOffline(){
   const d = lay(), can = d.dlStd > 0 && 'caches' in window;
   $('dl-hint').textContent = !('caches' in window) ? 'Le hors ligne demande l’app ouverte en HTTPS (GitHub Pages).'
-    : d.dlStd ? `Fond ${d.name}${ovOn ? ', pentes du terrain' : ''}${clpaOn ? ', zones d’avalanches' : ''}. Standard jusqu’au zoom ${d.dlStd}, détaillé jusqu’au zoom ${d.dlMax}.`
+    : d.dlStd ? `Fond ${d.name}${lidarMode !== 'off' ? ', relief LiDAR' : ''}${ovOn ? ', pentes du terrain' : ''}${act === 'ski' && riskOn ? ', pentes à risque' : ''}${clpaOn ? ', zones d’avalanches' : ''}. Standard jusqu’au zoom ${d.dlStd}, détaillé jusqu’au zoom ${d.dlMax}.`
     : 'OpenStreetMap interdit le téléchargement en masse. Choisis OpenTopoMap, Plan IGN ou Swisstopo.';
   if (!T && dlZone === 'trace') dlZone = 'view';
   seg('seg-zone', dlZone); seg('seg-detail', dlDetail);
@@ -3345,11 +3554,22 @@ function computeTiles(zFrom, zTo, rM = 800){
 const tileUrl = (d, z, x, y) => L.Util.template(d.url, {s:d.sub ? d.sub[Math.abs(x + y) % d.sub.length] : '', z, x, y});
 function jobs(){
   const d = lay(), tiles = computeTiles(), list = tiles.map(([z, x, y]) => ({url:tileUrl(d, z, x, y), base:true}));
-  if (ovOn) overlays.forEach(o => tiles.forEach(([z, x, y]) => { if (z <= o.maxNative) list.push({url:tileUrl(o, z, x, y), base:false}); }));
+  if (lidarMode !== 'off') lidars.forEach(o => tiles.forEach(([z, x, y]) => { if (z <= o.maxNative) list.push({url:tileUrl(o, z, x, y), base:false}); }));
+  const rk = act === 'ski' && riskOn, slopes = ovOn || rk;
+  if (slopes) overlays.forEach(o => tiles.forEach(([z, x, y]) => { if (z <= o.maxNative) list.push({url:tileUrl(o, z, x, y), base:false}); }));
   // Ski avec trace : pentes jusqu'au zoom 17 dans un couloir de 400 m, pour une carte nette et la pente en temps réel sans réseau
-  if (ovOn && T && trackLine){
+  if (slopes && T && trackLine){
     const zb = dlDetail === 'max' ? d.dlMax : d.dlStd;
     if (zb && zb < 17) overlays.forEach(o => computeTiles(zb + 1, 17, 400).forEach(([z, x, y]) => list.push({url:tileUrl(o, z, x, y), base:false})));
+  }
+  if (rk){
+    const urls = new Set();
+    tiles.forEach(([z, x, y]) => {
+      if (z >= 11){ const u = Math.max(0, z - DEM.max); urls.add(tileUrl(DEM, z - u, x >> u, y >> u)); }
+      if (z === RUN.z) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) [DEM, ...overlays].forEach(o => urls.add(tileUrl(o, z, x + dx, y + dy)));
+    });
+    list.forEach(j => urls.delete(j.url));
+    urls.forEach(url => list.push({url, base:false}));
   }
   if (clpaOn) tiles.forEach(([z, x, y]) => { if (z >= CLPA.min && z <= CLPA.maxNative) list.push({url:CLPA.urlFor(z, x, y), base:false}); });
   return {list, n:tiles.length};
@@ -3358,10 +3578,10 @@ function estimate(){
   if (dlRunning) return;
   const d = lay();
   if (!d.dlStd || !('caches' in window)){ $('dl-est').textContent = ''; return; }
-  const {list, n} = jobs(), mo = (n * d.kb + (list.length - n) * 8) / 1024;
+  const {list, n} = jobs(), li = lidarMode !== 'off' ? n : 0, mo = (n * d.kb + li * 40 + Math.max(0, list.length - n - 2 * li) * 8) / 1024;
   $('dl-est').textContent = n > MAX_TILES
     ? `${fr(n)} tuiles : zone trop grande. Zoome sur la carte ou choisis Standard.`
-    : `${fr(n)} tuiles${ovOn || clpaOn ? ' (plus les couches avalanche)' : ''}, environ ${fr(mo, mo < 10 ? 1 : 0)} Mo`;
+    : `${fr(n)} tuiles${ovOn || clpaOn || li ? ' (plus les couches affichées)' : ''}, environ ${fr(mo, mo < 10 ? 1 : 0)} Mo`;
   $('dl-go').disabled = n > MAX_TILES;
 }
 async function download(){
@@ -3383,7 +3603,7 @@ async function download(){
         if (!(await cache.match(job.url))){
           let r;
           try { r = await fetch(job.url, {mode:'cors'}); } catch(e){ r = await fetch(job.url, {mode:'no-cors'}); }
-          if (r.ok || r.type === 'opaque') await cache.put(job.url, r); else if (job.base) fail++;
+          if (r.ok || r.type === 'opaque') await cache.put(job.url, r); else { job.none = !job.base && r.status >= 400 && r.status < 500 && r.status !== 429; if (job.base) fail++; }
         }
       } catch(e){ if (e && e.name === 'QuotaExceededError') full = true; else if (job.base) fail++; }
       done++; if (done % 10 === 0 || done === list.length) show();
@@ -3392,9 +3612,10 @@ async function download(){
   await Promise.all(Array.from({length:6}, worker));
   show();
   const zMax = dlDetail === 'max' ? d.dlMax : d.dlStd, k = 'tvtt-dlz-' + layerIdx;
+  // Une couche qui n'existe pas à cet endroit (job.none, ex. relief suisse en France) n'est pas une tuile manquante.
   // Only advertise a zoom level after verifying that every requested tile is cached.
   let missing = 0;
-  for (const job of list) if (!(await cache.match(job.url))) missing++;
+  for (const job of list) if (!job.none && !(await cache.match(job.url))) missing++;
   if (!full && !dlAbort && missing === 0) store.set(k, Math.max(zMax, +store.get(k, 0)));
   $('dl-status').textContent = full ? 'Stockage plein : supprime des cartes ou réduis la zone.'
     : dlAbort ? `Téléchargement annulé après ${fr(done)} tuiles ; ${fr(missing)} manquantes.`
@@ -3427,6 +3648,10 @@ function applyOfflineZoom(){
   const nat = !navigator.onLine && z ? z : lay().maxZoom, l = lay().l;
   map.setMaxZoom(ZMAX);
   if (l.options.maxNativeZoom !== nat){ l.options.maxNativeZoom = nat; if (map.hasLayer(l)) l.redraw(); }
+  lidars.forEach(o => {
+    const v = !navigator.onLine && z ? Math.min(z, o.maxNative) : o.maxNative;
+    if (o.l.options.maxNativeZoom !== v){ o.l.options.maxNativeZoom = v; if (map.hasLayer(o.l)) o.l.redraw(); }
+  });
 }
 window.addEventListener('online', () => { applyOfflineZoom(); toast('Réseau retrouvé'); });
 window.addEventListener('offline', () => { applyOfflineZoom(); toast('Hors réseau : cartes enregistrées'); });
