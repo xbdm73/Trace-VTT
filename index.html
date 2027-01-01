@@ -596,8 +596,13 @@ body.compact .sub{display:none}
       <button id="rec-reset" class="danger">Nouvelle sortie</button>
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
+    <div id="back-choice" hidden style="margin-bottom:10px">
+      <button id="back-same" style="width:100%;margin-bottom:6px"></button>
+      <button id="back-direct" style="width:100%;margin-bottom:6px" disabled></button>
+      <p class="hint" id="back-info" style="margin:0"></p>
+    </div>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 1er janvier 2027 (n° 24)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 1er janvier 2027 (n° 25)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -906,7 +911,7 @@ body.compact .sub{display:none}
         <li>Dans le carnet : <b>Exporter</b> envoie le GPX, <b>Suivre</b> la recharge comme trace.</li>
         <li>Une fois par mois : Menu, <b>Sauvegarde</b>, et range le fichier dans Fichiers ou iCloud.</li>
       </ol>
-      <p><b>Revenir sur mes pas</b> (Menu, Ma sortie) te guide jusqu’au départ par les rues et sentiers empruntés à l’aller. Quand tu refais une trace, touche l’écran pour voir ton avance ou ton retard sur la dernière fois.</p>
+      <p><b>Revenir sur mes pas</b> (Menu, Ma sortie) te guide jusqu’au départ par les rues et sentiers empruntés à l’aller, ou au plus direct. Quand tu refais une trace, touche l’écran pour voir ton avance ou ton retard sur la dernière fois.</p>
     </div></details>
 
     <details><summary>8. Si ça ne marche pas</summary><div class="body">
@@ -1064,7 +1069,8 @@ body.compact .sub{display:none}
 
     <details><summary>14. Fin de sortie et export</summary><div class="body">
       <p>Le chemin déjà parcouru s’affiche en <b>pointillés roses bordés de blanc</b>. <b>Menu, Ma sortie, Revenir sur mes pas</b> le transforme en trace à suivre jusqu’au départ : « Reste » donne la distance jusqu’au point de départ, et l’alerte hors trace te prévient si tu t’écartes du chemin de l’aller. La trace « Retour » est gardée dans la bibliothèque.</p>
-      <p>Avec du réseau, en randonnée et en VTT, le retour est recalé en quelques secondes sur les <b>rues et routes</b> en agglomération et sur les <b>sentiers et chemins</b> ailleurs, au plus près de ton aller. Là où aucune voie n’est connue, il garde ton chemin enregistré. Si le GPS a été coupé (métro, tunnel), il passe par les rues. Sans réseau et en ski de rando, il reprend exactement ton chemin enregistré. Le calcul est fait par BRouter, qui reçoit des points de ton parcours.</p>
+      <p>En randonnée et en VTT, l’app te laisse choisir : <b>Même chemin</b>, ou <b>Au plus direct</b>, le plus court des itinéraires trouvés jusqu’au départ, avec sa distance et sa durée. Le retour direct demande du réseau et peut passer par des endroits que tu ne connais pas : regarde-le sur la carte avant de partir. En ski de rando, seul le même chemin est proposé. La commande vocale « revenir sur mes pas » choisit toujours le même chemin.</p>
+      <p>Avec <b>Même chemin</b> et du réseau, le retour est recalé en quelques secondes sur les <b>rues et routes</b> en agglomération et sur les <b>sentiers et chemins</b> ailleurs, au plus près de ton aller. Là où aucune voie n’est connue, il garde ton chemin enregistré. Si le GPS a été coupé (métro, tunnel), il passe par les rues. Sans réseau et en ski de rando, il reprend exactement ton chemin enregistré. Le calcul est fait par BRouter, qui reçoit des points de ton parcours.</p>
       <p><b>Menu, Ma sortie, Terminer la sortie</b> affiche le résumé : distance, D+, durées, moyenne, vitesse max et part de la trace suivie.</p>
       <p><b>Exporter en GPX</b> permet d’enregistrer la sortie dans Fichiers, de l’envoyer ou de l’importer dans Garmin Connect. <b>Nouvelle sortie</b> range la sortie actuelle dans le carnet et repart de zéro.</p>
       <p><b>Sauvegarde</b> (Menu) : un fichier avec tes traces, ton carnet et tes réglages, à ranger dans Fichiers ou iCloud. L’iPhone peut effacer les données d’une app web restée longtemps fermée : sauvegarde une fois par mois (l’app te le rappelle). <b>Restaurer</b> recharge ce fichier, par exemple sur un nouveau téléphone.</p>
@@ -2474,23 +2480,91 @@ async function backByWays(rec, pts){
 }
 // Revenir sur mes pas : la sortie en cours devient une trace à suivre en sens inverse,
 // avec « Reste » jusqu'au départ, alerte hors trace et ligne de retour comme pour un GPX.
-$('rec-back').addEventListener('click', async () => {
-  if (ride.pts.length < 2 || ride.dist < 50){ toast('Pas encore assez de chemin enregistré'); return; }
+function backReady(){
+  if (ride.pts.length < 2 || ride.dist < 50){ toast('Pas encore assez de chemin enregistré'); return false; }
+  return true;
+}
+function backFollow(rec, msg, voice){
+  backDir.req++; backReq++;                                    // plus aucun calcul en attente ne doit changer la trace
+  openRec(rec, false);
+  renderLib();
+  $('back-choice').hidden = true; $('sheet').hidden = true;
+  follow = true; syncCenter();
+  if (meMarker) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()));
+  toast(msg, 5000);
+  say(voice);
+  if (watchId == null) start();
+}
+async function backSame(){
+  if (!backReady()) return;
   saveRide();
   const tmp = buildTrack(ride.pts, [], 'Retour');
   const rec = {id:'retour-' + ride.start, name:`Retour, sortie du ${new Date(ride.start).toLocaleDateString('fr-FR')}`,
     gpx:rideGPX(), total:tmp.total, up:tmp.up, added:Date.now()};
   store.set('tvtt-rev-' + rec.id, '1');                       // sens inverse : de ma position vers le départ
   try { await idb.put(rec); } catch(e){}
-  openRec(rec, false);
-  renderLib();
-  $('sheet').hidden = true;
-  follow = true; syncCenter();
-  if (meMarker) showAt(meMarker.getLatLng(), fZoom(meMarker.getLatLng()));
-  toast(`Retour au départ : ${fr(T.total / 1000, 1)} km`, 4000);
-  say('Retour sur tes pas');
-  if (watchId == null) start();
+  backFollow(rec, `Retour au départ : ${fr(tmp.total / 1000, 1)} km`, 'Retour sur tes pas');
   backByWays(rec, ride.pts.slice());
+}
+/* Retour au plus direct : le plus court des itinéraires proposés par BRouter entre ma position et le départ de la sortie */
+const backDir = {req:0, route:null};
+async function backDirectCalc(){
+  const id = ++backDir.req, goal = ride.pts[0], b = $('back-direct'), info = $('back-info');
+  backDir.route = null; b.disabled = true; b.textContent = 'Au plus direct : calcul…'; info.textContent = '';
+  const fail = m => { if (id === backDir.req){ b.textContent = 'Au plus direct : indisponible'; info.textContent = m; } };
+  let from; try { from = await gotoFrom(); } catch(e){ return fail('Position introuvable : va à découvert et réessaie.'); }
+  if (id !== backDir.req) return;
+  const crow = hav(from, goal);
+  if (crow < 30) return fail('Tu es déjà au départ.');
+  if (crow > 50000) return fail(`Le départ est à ${km(crow)} à vol d’oiseau : trop loin.`);
+  const ll = [from, goal].map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join('|'), until = Date.now() + 30000;
+  const tries = act === 'vtt' ? [['mtb', 0], ['trekking', 0], ['mtb', 1]] : [['hiking-mountain', 0], ['hiking-mountain', 1], ['hiking-mountain', 2]];
+  let best = null, net = false;
+  for (const [prof, alt] of tries){
+    const left = until - Date.now(); if (left < 1000) break;
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), left);
+    try {
+      const res = await fetch(`https://brouter.de/brouter?lonlats=${encodeURIComponent(ll)}&profile=${prof}&alternativeidx=${alt}&format=geojson`, {signal:ctl.signal});
+      const txt = await res.text();
+      if (id !== backDir.req) return;
+      if (!res.ok || txt.trim()[0] !== '{') continue;
+      const f = JSON.parse(txt).features[0], pts = f.geometry.coordinates.map(c => ({lon:c[0], lat:c[1], ele:c.length > 2 ? c[2] : NaN}));
+      if (pts.length < 2) continue;
+      const t = buildTrack(pts, [], ''), gap = hav(pts[pts.length - 1], goal), gap0 = hav(pts[0], from);
+      if (best && t.total + gap + gap0 >= best.len) continue;
+      let sac = null;
+      for (const m of String(JSON.stringify((f.properties || {}).messages || '')).matchAll(/sac_scale=(\w+)/g)){ const v = SAC[m[1]]; if (v && (!sac || v[0] > sac[0])) sac = v; }
+      best = {pts, t, gap, gap0, sac, len:t.total + gap + gap0};
+    } catch(e){ net = true; if (id !== backDir.req) return; if (!best) break; }
+    finally { clearTimeout(to); }
+  }
+  if (id !== backDir.req) return;
+  if (!best) return fail(net ? 'Il faut du réseau pour calculer le retour direct.' : 'Aucun chemin trouvé jusqu’au départ.');
+  backDir.route = best; b.disabled = false;
+  b.textContent = `Au plus direct : ${km(best.t.total)}, environ ${dur(modelHours(best.t.total, best.t.up, best.t.down, A()))}`;
+  const warn = ['Ce chemin peut passer là où tu n’es pas encore allé.'];
+  if (best.sac) warn.push(`Passages ${best.sac[1]}.`);
+  if (best.gap > 50) warn.push(`Il s’arrête à ${km(best.gap)} du départ.`);
+  if (best.gap0 > 100) warn.push(`Il commence à ${km(best.gap0)} de toi.`);
+  info.textContent = warn.join(' ');
+}
+$('rec-back').addEventListener('click', () => {
+  if (!backReady()) return;
+  if (act === 'ski'){ backSame(); return; }                    // en ski, seulement le chemin déjà parcouru
+  if (!$('back-choice').hidden){ $('back-choice').hidden = true; backDir.req++; return; }
+  $('back-same').textContent = `Même chemin : environ ${km(buildTrack(ride.pts, [], '').total)}`;
+  $('back-choice').hidden = false;
+  backDirectCalc();
+});
+$('back-same').addEventListener('click', backSame);
+$('back-direct').addEventListener('click', async () => {
+  const r = backDir.route; if (!r || !backReady()) return;
+  saveRide();
+  const name = `Retour direct, sortie du ${new Date(ride.start).toLocaleDateString('fr-FR')}`;
+  const rec = {id:'retour-direct-' + ride.start, name, gpx:routeGPX(name, r.pts), total:r.t.total, up:r.t.up, added:Date.now()};
+  store.del('tvtt-rev-' + rec.id);
+  try { await idb.put(rec); } catch(e){}
+  backFollow(rec, `Retour direct : ${km(r.t.total)}`, 'Retour au plus direct');
 });
 $('rec-reset').addEventListener('click', async () => {
   if (ride.pts.length > 1 && !confirm('Commencer une nouvelle sortie ? La sortie actuelle est rangée dans le carnet.')) return;
@@ -3039,7 +3113,7 @@ const CMDS = [
   [/\b(silence|tais toi|chut)\b/, () => { try { speechSynthesis.cancel(); } catch(e){} }],
   [/\bannonces? (coupees?|desactivees?|off)\b|\bcoupe les annonces\b/, () => { voiceOn = false; store.set('tvtt-voice', '0'); say('Annonces coupées', true); }],
   [/\bannonces? (activees?|on|remises?)\b|\bactive les annonces\b/, () => { voiceOn = true; store.set('tvtt-voice', '1'); say('Annonces activées', true); }],
-  [/\b(revenir sur mes pas|retour au depart|demi tour)\b/, () => confirmCmd('Revenir sur tes pas jusqu’au départ ?', () => $('rec-back').click())],
+  [/\b(revenir sur mes pas|retour au depart|demi tour)\b/, () => confirmCmd('Revenir sur tes pas jusqu’au départ ?', backSame)],
   [/\b(termine[rz]? la sortie|fin de (la )?sortie|termine[rz]?)\b/, () => confirmCmd('Terminer la sortie ?', endRide)],
   [/\bdeverrouill/, () => { $('lock').hidden = true; say('Écran déverrouillé', true); }],
   [/\bverrouill/, () => { $('lock').hidden = false; say('Écran verrouillé', true); }],
@@ -3198,6 +3272,7 @@ onSeg('seg-ahead', v => setAhead(+v));
 onSeg('seg-blk', v => { blkMove = v === '1'; store.set('tvtt-blkmove', v); seg('seg-blk', v); });
 
 function renderMenu(){
+  $('back-choice').hidden = true;
   renderSOS(); refreshFix();
   seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS();
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
