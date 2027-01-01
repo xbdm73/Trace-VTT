@@ -597,7 +597,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-back" style="width:100%;margin-bottom:6px">Revenir sur mes pas</button>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 31 décembre 2026 (n° 23)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 1er janvier 2027 (n° 24)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -906,7 +906,7 @@ body.compact .sub{display:none}
         <li>Dans le carnet : <b>Exporter</b> envoie le GPX, <b>Suivre</b> la recharge comme trace.</li>
         <li>Une fois par mois : Menu, <b>Sauvegarde</b>, et range le fichier dans Fichiers ou iCloud.</li>
       </ol>
-      <p><b>Revenir sur mes pas</b> (Menu, Ma sortie) te guide jusqu’au départ. Quand tu refais une trace, touche l’écran pour voir ton avance ou ton retard sur la dernière fois.</p>
+      <p><b>Revenir sur mes pas</b> (Menu, Ma sortie) te guide jusqu’au départ par les rues et sentiers empruntés à l’aller. Quand tu refais une trace, touche l’écran pour voir ton avance ou ton retard sur la dernière fois.</p>
     </div></details>
 
     <details><summary>8. Si ça ne marche pas</summary><div class="body">
@@ -1064,6 +1064,7 @@ body.compact .sub{display:none}
 
     <details><summary>14. Fin de sortie et export</summary><div class="body">
       <p>Le chemin déjà parcouru s’affiche en <b>pointillés roses bordés de blanc</b>. <b>Menu, Ma sortie, Revenir sur mes pas</b> le transforme en trace à suivre jusqu’au départ : « Reste » donne la distance jusqu’au point de départ, et l’alerte hors trace te prévient si tu t’écartes du chemin de l’aller. La trace « Retour » est gardée dans la bibliothèque.</p>
+      <p>Avec du réseau, en randonnée et en VTT, le retour est recalé en quelques secondes sur les <b>rues et routes</b> en agglomération et sur les <b>sentiers et chemins</b> ailleurs, au plus près de ton aller. Là où aucune voie n’est connue, il garde ton chemin enregistré. Si le GPS a été coupé (métro, tunnel), il passe par les rues. Sans réseau et en ski de rando, il reprend exactement ton chemin enregistré. Le calcul est fait par BRouter, qui reçoit des points de ton parcours.</p>
       <p><b>Menu, Ma sortie, Terminer la sortie</b> affiche le résumé : distance, D+, durées, moyenne, vitesse max et part de la trace suivie.</p>
       <p><b>Exporter en GPX</b> permet d’enregistrer la sortie dans Fichiers, de l’envoyer ou de l’importer dans Garmin Connect. <b>Nouvelle sortie</b> range la sortie actuelle dans le carnet et repart de zéro.</p>
       <p><b>Sauvegarde</b> (Menu) : un fichier avec tes traces, ton carnet et tes réglages, à ranger dans Fichiers ou iCloud. L’iPhone peut effacer les données d’une app web restée longtemps fermée : sauvegarde une fois par mois (l’app te le rappelle). <b>Restaurer</b> recharge ce fichier, par exemple sur un nouveau téléphone.</p>
@@ -2326,6 +2327,151 @@ async function exportRide(snap){
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 $('rec-export').addEventListener('click', () => exportRide());
+/* Retour par les rues et sentiers : le chemin de l'aller est recalé sur les voies d'OpenStreetMap (BRouter).
+   On demande l'itinéraire jusqu'au départ, puis on ajoute un point de passage là où il s'écarte de l'aller, jusqu'à ce qu'il le suive.
+   Là où aucune voie ne passe près de l'aller, on garde le chemin enregistré. */
+const SNAP = {near:45, run:40, maxVia:40, maxReq:14};
+let backReq = 0;
+async function backFetch(pts, until){
+  let err = 'vide';
+  for (const prof of planProfiles()){
+    const left = until - Date.now(); if (left < 1000) throw new Error('délai');
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), left);
+    try {
+      const ll = pts.map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join('|');
+      const res = await fetch(`https://brouter.de/brouter?lonlats=${encodeURIComponent(ll)}&profile=${prof}&alternativeidx=0&format=geojson`, {signal:ctl.signal});
+      const txt = await res.text();
+      if (!res.ok || txt.trim()[0] !== '{'){ err = txt.slice(0, 160); continue; }
+      const c = JSON.parse(txt).features[0].geometry.coordinates.map(c => ({lon:c[0], lat:c[1]}));
+      if (c.length > 1) return c;
+    } finally { clearTimeout(to); }
+  }
+  throw new Error(err);
+}
+// Petits allers-retours créés par un point de passage tombé à côté de la voie (cour, rue voisine)
+function dropSpurs(r){
+  const out = r.slice();
+  for (let i = 1; i < out.length - 1; i++){
+    let k = 0, len = 0;
+    while (i - k - 1 >= 0 && i + k + 1 < out.length && hav(out[i - k - 1], out[i + k + 1]) < 1){ len += hav(out[i - k], out[i - k - 1]); k++; }
+    if (k && len <= 100){ out.splice(i - k, 2 * k); i = Math.max(0, i - k - 1); }
+  }
+  return out;
+}
+// Chemin de l'aller, dans le sens du retour, en points réguliers ; gap : GPS coupé (métro, tunnel, écran verrouillé)
+function backSamples(pts){
+  const P = pts.slice().reverse(), out = [{...P[0], a:0}];
+  let tot = 0; for (let i = 1; i < P.length; i++) tot += hav(P[i - 1], P[i]);
+  const step = Math.max(12, tot / 4000); let a = 0;
+  for (let i = 1; i < P.length; i++){
+    const p = P[i - 1], q = P[i], d = hav(p, q), gap = Math.abs(p.t - q.t) > 120000 && d > 100, n = Math.max(1, Math.round(d / step));
+    if (d < step && a + d - out[out.length - 1].a < step && i < P.length - 1){ a += d; continue; }
+    for (let k = 1; k <= n; k++) out.push({lat:p.lat + (q.lat - p.lat) * k / n, lon:p.lon + (q.lon - p.lon) * k / n,
+      ele:p.ele != null && q.ele != null ? p.ele + (q.ele - p.ele) * k / n : null, a:a + d * k / n, gap:gap && k < n});
+    a += d;
+  }
+  return out;
+}
+// Place chaque point de l'aller sur l'itinéraire, en avançant toujours : s = distance le long de l'itinéraire
+function backMatch(S, r){
+  const kx = 111320 * Math.cos(rad(S[0].lat)), ky = 110540, X = p => (p.lon - S[0].lon) * kx, Y = p => (p.lat - S[0].lat) * ky;
+  const rx = r.map(X), ry = r.map(Y), cum = [0];
+  for (let i = 1; i < r.length; i++) cum.push(cum[i - 1] + Math.hypot(rx[i] - rx[i - 1], ry[i] - ry[i - 1]));
+  let pos = 0, seg = 0, last = null;
+  S.forEach((p, n) => {
+    p.s = null; if (p.gap) return;
+    const x = X(p), y = Y(p), dt = last ? p.a - last.a : p.a, wide = last ? S.slice(last.n, n).some(q => q.gap) : false;
+    const end = wide ? Infinity : pos + 150 + 2 * dt;
+    let best = null;
+    for (let i = seg; i < r.length - 1 && cum[i] <= end; i++){
+      const dx = rx[i + 1] - rx[i], dy = ry[i + 1] - ry[i], L2 = dx * dx + dy * dy;
+      let t = L2 ? clamp(((x - rx[i]) * dx + (y - ry[i]) * dy) / L2, 0, 1) : 0, sp = cum[i] + t * (cum[i + 1] - cum[i]);
+      if (sp < pos){ sp = pos; t = cum[i + 1] > cum[i] ? clamp((pos - cum[i]) / (cum[i + 1] - cum[i]), 0, 1) : 0; }
+      const d = Math.hypot(rx[i] + t * dx - x, ry[i] + t * dy - y), c = d + (wide ? 0 : .08 * Math.abs(sp - pos - dt));
+      if (d <= SNAP.near && (!best || c < best.c)) best = {c, sp, i};
+    }
+    if (best){ p.s = pos = best.sp; seg = best.i; last = {a:p.a, n}; }
+  });
+  return cum;
+}
+// Tronçons de l'aller que l'itinéraire ne suit pas
+function backMiss(S){
+  const out = []; let i0 = -1;
+  for (let i = 0; i <= S.length; i++){
+    if (i < S.length && S[i].s == null) continue;
+    const a = i0 < 0 ? 0 : S[i0].a, b = i < S.length ? S[i].a : S[S.length - 1].a, gap = S.slice(i0 + 1, i).some(p => p.gap);
+    const ds = i0 >= 0 && i < S.length ? S[i].s - S[i0].s : 0;
+    if (!gap && ((i - i0 > 1 && b - a > SNAP.run) || ds > 2 * (b - a) + 150)) out.push({i:i0, j:i, len:b - a});
+    i0 = i;
+  }
+  return out;
+}
+async function backSnap(pts, live){
+  const S = backSamples(pts), until = Date.now() + 45000, bad = new Set(), at = a => S.findIndex(p => p.a >= a);
+  let A0 = 0, B0 = S.length - 1, via = [], r = null, cum = null, n = 0, good = null;
+  while (n++ < SNAP.maxReq && live()){
+    let c;
+    try { c = await backFetch([S[A0], ...via.map(i => S[i]), S[B0]], until); }
+    catch(e){
+      const m = /(from|to|via(\d+))-position/.exec(e.message);
+      if (m && m[1] === 'from' && at(S[A0].a + 300) > 0 && S[A0].a + 300 < S[B0].a){ A0 = at(S[A0].a + 300); via = via.filter(i => i > A0); continue; }
+      if (m && m[1] === 'to' && S[B0].a - 300 > S[A0].a){ B0 = at(S[B0].a - 300); via = via.filter(i => i < B0); continue; }
+      const k = m && m[2] ? (+m[2] >= 1 && +m[2] <= via.length ? +m[2] - 1 : -1) : -1;
+      if (k >= 0){ bad.add(via[k]); via.splice(k, 1); continue; }
+      if (!good) throw e;
+      break;                                                     // on garde le dernier bon calcul
+    }
+    r = dropSpurs(c); cum = backMatch(S, r);
+    const miss = backMiss(S), lost = miss.reduce((t, m) => t + m.len, 0);
+    if (!good || lost < good.lost) good = {r, lost};
+    const add = [];
+    miss.sort((a, b) => b.len - a.len).slice(0, 8).forEach(m => {
+      const a = m.i < 0 ? 0 : S[m.i].a, k = Math.min(4, Math.max(1, Math.round(m.len / 1000)));
+      for (let q = 1; q <= k; q++){
+        const i = at(a + m.len * q / (k + 1));
+        if (i > A0 && i < B0 && ![...via, ...add, ...bad].some(v => Math.abs(S[v].a - S[i].a) < 60)) add.push(i);
+      }
+    });
+    if (!add.length || via.length + add.length > SNAP.maxVia) break;
+    via = [...via, ...add].sort((a, b) => a - b);
+  }
+  if (!good || !live()) return null;
+  r = good.r; cum = backMatch(S, r);
+  // Assemblage : itinéraire là où il suit l'aller (ou remplace une coupure GPS), chemin enregistré ailleurs
+  const miss = new Set(backMiss(S).map(m => m.i)), out = [], M = S.map((p, i) => i).filter(i => S[i].s != null);
+  if (!M.length) return null;
+  let own = 0, seg = 0;
+  const raw = (i, j) => { for (let k = i; k <= j; k++) out.push({lat:S[k].lat, lon:S[k].lon, ele:S[k].ele}); };
+  const pt = (s, ele) => { while (seg < r.length - 2 && cum[seg + 1] < s) seg++; const t = cum[seg + 1] > cum[seg] ? clamp((s - cum[seg]) / (cum[seg + 1] - cum[seg]), 0, 1) : 0;
+    out.push({lat:r[seg].lat + t * (r[seg + 1].lat - r[seg].lat), lon:r[seg].lon + t * (r[seg + 1].lon - r[seg].lon), ele}); };
+  if (M[0] > 0){ raw(0, M[0] - 1); own += S[M[0]].a; }
+  pt(S[M[0]].s, S[M[0]].ele);
+  for (let k = 1; k < M.length; k++){
+    const i = M[k - 1], j = M[k], a = S[i], b = S[j], ds = b.s - a.s;
+    if (miss.has(i) || (j - i > 1 && ds > 3 * hav(a, b) + 500)){ raw(i + 1, j - 1); own += b.a - a.a; }
+    else for (let q = seg + 1; q < r.length && cum[q] < b.s; q++) if (cum[q] > a.s) pt(cum[q], a.ele != null && b.ele != null && ds > 0 ? a.ele + (b.ele - a.ele) * (cum[q] - a.s) / ds : a.ele);
+    pt(b.s, b.ele);
+  }
+  const e = M[M.length - 1], tot = S[S.length - 1].a;
+  if (e < S.length - 1){ raw(e + 1, S.length - 1); own += tot - S[e].a; }
+  return {pts:out.filter((p, i) => !i || hav(p, out[i - 1]) > .5).map(p => ({...p, ele:p.ele == null ? NaN : p.ele})), share:1 - own / tot};
+}
+async function backByWays(rec, pts){
+  const id = ++backReq, live = () => id === backReq && trackRec === rec && curRev();
+  if (act === 'ski') return;                                     // en ski, les sentiers d'été ne sont pas un retour sûr
+  if (navigator.onLine === false){ toast('Sans réseau : retour par ton chemin enregistré', 4000); return; }
+  let v = null;
+  try { v = await backSnap(pts, live); } catch(e){}
+  if (!live()) return;
+  if (!v || v.share < .1){ toast('Pas de rues ou sentiers calculés : retour par ton chemin enregistré', 5000); return; }
+  const gpx = routeGPX(rec.name, v.pts), t = buildTrack(v.pts, [], rec.name);
+  const nrec = {...rec, gpx, total:t.total, up:t.up};
+  store.del('tvtt-rev-' + rec.id);                               // déjà dans le sens du retour
+  openRec(nrec, false);
+  try { await idb.put(nrec); } catch(e){}
+  renderLib();
+  toast(v.share > .97 ? `Retour par les rues et sentiers : ${km(t.total)}` : `Retour : ${km(t.total)}, dont ${Math.round(v.share * 100)} % par les rues et sentiers. Le reste suit ton chemin enregistré.`, 6000);
+}
 // Revenir sur mes pas : la sortie en cours devient une trace à suivre en sens inverse,
 // avec « Reste » jusqu'au départ, alerte hors trace et ligne de retour comme pour un GPX.
 $('rec-back').addEventListener('click', async () => {
@@ -2344,6 +2490,7 @@ $('rec-back').addEventListener('click', async () => {
   toast(`Retour au départ : ${fr(T.total / 1000, 1)} km`, 4000);
   say('Retour sur tes pas');
   if (watchId == null) start();
+  backByWays(rec, ride.pts.slice());
 });
 $('rec-reset').addEventListener('click', async () => {
   if (ride.pts.length > 1 && !confirm('Commencer une nouvelle sortie ? La sortie actuelle est rangée dans le carnet.')) return;
