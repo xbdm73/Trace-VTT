@@ -290,15 +290,18 @@ a.call{background:var(--warn);color:#fff;border-color:var(--warn)}
 
 /* Verrouillage */
 /* Création d'itinéraire */
-#planbar{position:fixed;z-index:1500;left:max(8px, env(safe-area-inset-left,0px));right:max(8px, env(safe-area-inset-right,0px));
+#planbar,#gotobar{position:fixed;z-index:1500;left:max(8px, env(safe-area-inset-left,0px));right:max(8px, env(safe-area-inset-right,0px));
   bottom:calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--panel);color:var(--ink);border-radius:18px;
   padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.3);display:none}
-body.planning #planbar{display:block}
+body.planning #planbar,body.going #gotobar{display:block}
+#gotobar{z-index:1100}
+body.going #panel,body.going #show-panel{display:none!important}
+#map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 body.planning #hud, body.planning #panel, body.planning #show-panel, body.planning .offtrack, body.planning .climbpop, body.planning #vbtn{display:none!important}
-#planbar .pinfo{font-size:21px;font-weight:700;line-height:1.3;margin:0 0 4px}
-#planbar .psub{font-size:17px;color:var(--muted);margin:0 0 8px;min-height:1.2em}
-#planbar .pbtns{display:flex;gap:6px;flex-wrap:wrap}
-#planbar .pbtns button{flex:1 1 0;min-width:96px;padding-left:6px;padding-right:6px}
+#planbar .pinfo,#gotobar .pinfo{font-size:21px;font-weight:700;line-height:1.3;margin:0 0 4px}
+#planbar .psub,#gotobar .psub{font-size:17px;color:var(--muted);margin:0 0 8px;min-height:1.2em}
+#planbar .pbtns,#gotobar .pbtns{display:flex;gap:6px;flex-wrap:wrap}
+#planbar .pbtns button,#gotobar .pbtns button{flex:1 1 0;min-width:96px;padding-left:6px;padding-right:6px}
 .pm{width:26px;height:26px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.5);
   display:flex;align-items:center;justify-content:center;font:700 14px var(--txt);color:#fff}
 .pm.s{background:#2E9E4F}.pm.e{background:#B3261E}.pm.v{background:#16181D;width:20px;height:20px;font-size:11px}
@@ -349,13 +352,42 @@ body.vc #vbtn{display:flex;align-items:center;justify-content:center}
 #vbtn.wait{background:var(--soon);border-color:var(--soon);color:#111}
 @keyframes vpulse{50%{box-shadow:0 0 0 10px rgba(179,38,30,.25)}}
 body.big #vbtn{width:76px;height:76px;bottom:calc(var(--panel-h) + 92px)}
-body.nopanel #vbtn{bottom:96px}
+/* Recherche d'un lieu : loupe au-dessus de la boussole (et du micro s'il est affiché) */
+#find{position:fixed;z-index:1000;right:12px;bottom:calc(var(--panel-h) + 78px);width:60px;height:60px;min-height:0;padding:0;border-radius:50%;
+  background:var(--paper);border:2px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.3);color:var(--ink)}
+body.vc #find{bottom:calc(var(--panel-h) + 152px)}
+body.big #find{width:72px;height:72px;bottom:calc(var(--panel-h) + 90px)}
+body.big.vc #find{bottom:calc(var(--panel-h) + 176px)}
+@media (orientation: landscape) and (max-height: 540px){
+  #gotobar{left:calc(env(safe-area-inset-left,0px) + 354px)}
+  #gotobar .pinfo{font-size:19px} #gotobar .psub{margin-bottom:6px}
+}
+@media (orientation: landscape) and (max-height: 540px){          /* paysage : à gauche de la boussole, faute de hauteur */
+  body #find,body.vc #find,body.big #find,body.big.vc #find{right:84px;bottom:calc(var(--panel-h) + 8px)}
+  body.big #find,body.big.vc #find{right:96px}
+  #center{left:calc(env(safe-area-inset-left,0px) + 358px)!important}
+}
+body.planning #find,body.planning.vc #find,body.planning.big #find,body.planning.big.vc #find{right:12px;bottom:auto;top:calc(env(safe-area-inset-top,0px) + 12px)}
+#finder{z-index:1550;align-items:flex-start}
+#finder .sheet-card{max-height:100vh;border-radius:0 0 20px 20px;border-top:none;padding-top:calc(env(safe-area-inset-top,0px) + 12px)}
+#finder form{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0 0 10px}
+#finder input{width:100%;min-width:0;font:600 21px var(--txt);color:var(--ink);background:transparent;border:2px solid var(--line);border-radius:12px;padding:8px 12px;min-height:56px;-webkit-appearance:none;appearance:none}
+#finder input:focus{outline:none;border-color:var(--vis)}
+#find-close{border:none;color:var(--vis)}
+#find-list{display:grid;gap:6px}
+#find-list .opt{min-height:60px}
+#find-list .opt span{min-width:0}
+#find-list .opt b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+#find-list .opt i{display:block;font-style:normal;font-weight:400;font-size:17px;color:var(--muted);line-height:1.25}
+.found{background:none;border:none}
+.found svg{display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.found-tip{font:700 19px var(--txt);cursor:pointer;pointer-events:auto}
 /* Bouton Centrer : sur la carte, seulement quand la vue n'est plus la vue normale */
 #center{position:fixed;z-index:1000;left:12px;bottom:calc(var(--panel-h) + 14px);display:none;align-items:center;gap:8px;
   min-height:60px;padding:0 18px;border-radius:30px;font:700 21px var(--txt);background:var(--vis);border:2px solid var(--vis);color:#fff;
   box-shadow:0 3px 12px rgba(0,0,0,.35)}
 #center.hot{display:flex}
-body.planning #center{display:none!important}
+body.planning #center,body.going #center{display:none!important}
 /* Écran noir après 1 min sans mouvement ni toucher (le GPS continue) */
 #blackout{position:fixed;inset:0;z-index:5000;background:#000;touch-action:none}
 #blackout[hidden]{display:none}
@@ -433,11 +465,21 @@ body.compact .sub{display:none}
     <button id="plan-quit">Quitter</button>
   </div>
 </section>
+<section id="gotobar" aria-live="polite">
+  <p class="pinfo" id="goto-info"></p>
+  <p class="psub" id="goto-sub"></p>
+  <div class="pbtns">
+    <button class="primary" id="goto-go">Y aller à pied</button>
+    <button id="goto-alt">Autre chemin</button>
+    <button id="goto-quit">Fermer</button>
+  </div>
+</section>
 <div class="climbpop" id="climbpop" aria-live="polite"><div class="k" id="cp-k"></div><div class="v" id="cp-v"></div><div class="d" id="cp-d"></div><div class="e" id="cp-e"></div><div class="s" id="cp-s"></div><div class="c" id="cp-c"></div></div>
 <button id="vbtn" aria-label="Commande vocale"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="10" y="3" width="10" height="16" rx="5" fill="currentColor"/><path d="M6 14a9 9 0 0 0 18 0M15 23v5M10 28h10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
 <div id="blackout" hidden aria-label="Écran en veille : touche pour rallumer"></div>
 <button id="center" aria-label="Recentrer la carte sur ma position"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="5" fill="currentColor"/><circle cx="13" cy="13" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 1v4M13 21v4M1 13h4M21 13h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Centrer</button>
 <button class="compass" id="compass" aria-label="Orientation de la carte"><svg width="40" height="40" viewBox="0 0 40 40"><g id="needle" style="transform-origin:20px 20px"><path d="M20 3 L27 20 L13 20 Z" fill="#D7261E"/><path d="M20 37 L27 20 L13 20 Z" fill="#9AA6A0"/><circle cx="20" cy="20" r="3" fill="#16181D"/></g></svg></button>
+<button id="find" aria-label="Chercher un lieu sur la carte"><svg width="30" height="30" viewBox="0 0 30 30" style="margin:auto" aria-hidden="true"><circle cx="13" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M19 19l7 7" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg></button>
 <button class="fab" id="show-panel" aria-label="Afficher les boutons"><svg width="34" height="34" viewBox="0 0 34 34" style="margin:auto"><path d="M7 21 L17 11 L27 21" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 
 <section class="panel" id="panel">
@@ -451,6 +493,14 @@ body.compact .sub{display:none}
     <button id="menu">Menu</button>
   </div>
 </section>
+
+<div class="sheet" id="finder" hidden>
+  <div class="sheet-card" role="dialog" aria-label="Chercher un lieu">
+    <form id="find-form" action="#"><input type="search" id="find-q" placeholder="Sommet, col, refuge, village…" aria-label="Nom du lieu" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" id="find-close">Fermer</button></form>
+    <p class="hint" id="find-msg" role="status"></p>
+    <div id="find-list"></div>
+  </div>
+</div>
 
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-card" role="dialog" aria-labelledby="sheet-t">
@@ -793,6 +843,8 @@ body.compact .sub{display:none}
                 <tr><td>Profil</td><td>Affiche ou masque le profil</td></tr>
         <tr><td>Verrou</td><td>Bloque l’écran ; appui long pour le débloquer</td></tr>
         <tr><td>Menu</td><td>Réglages, météo, secours</td></tr>
+        <tr><td>Appui long sur la carte</td><td>Trouve l’itinéraire à pied jusqu’à ce point</td></tr>
+        <tr><td>Loupe</td><td>Cherche un lieu par son nom (il faut du réseau)</td></tr>
       </table>
       <p><b>Hors trace</b> : bandeau rouge, flèche et bip te ramènent à la trace.</p>
     </div></details>
@@ -933,6 +985,8 @@ body.compact .sub{display:none}
         <li>Ton parcours réel se dessine en <b>pointillés roses bordés de blanc</b>.</li>
         <li>Le <b>Relief LiDAR</b> (Menu, sous Fond de carte) montre le sol nu en relief ombré, sans les arbres : <b>Sur la carte</b> le mêle au fond, <b>Seul</b> cache la carte. Il couvre la Suisse et la plus grande partie de la France.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
+        <li>La <b>loupe</b> (à droite) cherche un lieu par son nom : sommet, col, refuge, lac, village… Touche un résultat : la carte s’y place, avec un repère bleu. Touche l’étiquette du repère pour l’effacer, et <b>Centrer</b> pour revenir sur toi. Elle marche aussi pendant la création d’un itinéraire. Il faut du réseau.</li>
+        <li><b>Y aller à pied</b> : garde le doigt appuyé une seconde sur un point de la carte, ou cherche un lieu avec la loupe puis touche <b>Y aller à pied</b>. L’app trace en bleu le meilleur itinéraire par les sentiers depuis ta position, avec la distance, le D+, la durée et les passages difficiles connus. <b>Autre chemin</b> propose une variante, <b>Suivre</b> en fait ta trace. Il faut du réseau. Les passages difficiles ne sont pas tous renseignés sur la carte : vérifie toujours le terrain.</li>
         <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte (c’est le réglage par défaut, en portrait comme en paysage) ; ta position reste en bas de l’écran. Touche-le encore pour revenir au nord en haut.</li>
       </ul>
     </div></details>
@@ -1133,7 +1187,7 @@ let ovOn = act === 'ski' && store.get('tvtt-ov-ski', 'on') === 'on';
 let clpaOn = act === 'ski' && store.get('tvtt-clpa-ski', 'on') === 'on';
 let hivOn = act === 'ski' && store.get('tvtt-hiv-ski', 'on') === 'on';
 let lidarMode = store.get('tvtt-lidar', 'off');               // off, carte (mêlé au fond) ou seul
-const map = L.map('map', {zoomControl:false, zoomSnap:0.25, touchZoom:'center', doubleClickZoom:'center', attributionControl:false, rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
+const map = L.map('map', {zoomControl:false, zoomSnap:0.25, touchZoom:'center', doubleClickZoom:'center', attributionControl:false, tapHold:/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), rotate:true, touchRotate:false, rotateControl:false, bearing:0}).setView([45.67, 6.39], 11);
 L.control.attribution({position:'bottomleft'}).addTo(map);
 layers[layerIdx].l.addTo(map);
 const lay = () => layers[layerIdx];
@@ -1151,7 +1205,7 @@ applyOverlay();
 const isLand = () => matchMedia('(orientation: landscape) and (max-height: 540px)').matches;
 function visRect(){
   const W = innerWidth, H = innerHeight, hud = $('hud').getBoundingClientRect();
-  const pan = document.body.classList.contains('nopanel') ? {top:H} : $('panel').getBoundingClientRect();
+  const pan = document.body.classList.contains('going') ? $('gotobar').getBoundingClientRect() : document.body.classList.contains('nopanel') ? {top:H} : $('panel').getBoundingClientRect();
   return isLand() ? {l:hud.right + 8, t:0, r:W, b:pan.top - 4} : {l:0, t:hud.bottom + 8, r:W, b:pan.top - 4};
 }
 function fitPad(){ const v = visRect(); return {paddingTopLeft:[v.l + 16, v.t + 16], paddingBottomRight:[innerWidth - v.r + 16, innerHeight - v.b + 16]}; }
@@ -1460,6 +1514,7 @@ const plan = {on:false, pts:[], markers:[], line:null, route:null, req:0, timer:
 const planProfiles = () => act === 'vtt' ? ['mtb', 'trekking'] : ['hiking-mountain'];
 function planOpen(){
   $('sheet').hidden = true; $('welcome').hidden = true;
+  foundClear();
   plan.on = true; document.body.classList.add('planning');
   follow = false; syncCenter();
   if (!plan.line) plan.line = L.polyline([], {color:'#F0561D', weight:6, opacity:.95, interactive:false}).addTo(map);
@@ -1547,17 +1602,213 @@ $('plan-here').addEventListener('click', () => {
   navigator.geolocation.getCurrentPosition(p => use(p.coords.latitude, p.coords.longitude),
     () => toast('Position introuvable : touche la carte pour placer le départ', 4000), {enableHighAccuracy:true, timeout:15000, maximumAge:30000});
 });
+function routeGPX(name, pts){
+  let g = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces (itinéraire BRouter, données OpenStreetMap)" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(name)}</name><trkseg>\n`;
+  pts.forEach(p => { g += `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">${isFinite(p.ele) ? `<ele>${Math.round(p.ele * 10) / 10}</ele>` : ''}</trkpt>\n`; });
+  g += '</trkseg></trk>\n</gpx>\n';
+  return g;
+}
 $('plan-save').addEventListener('click', async () => {
   const r = plan.route; if (!r) return;
   const def = `Itinéraire ${A().name} ${fr(r.dist / 1000, 1)} km`;
   const ans = prompt('Nom de l’itinéraire', def);
   if (ans === null) return;                                    // Annuler : on reste dans la création
   const name = ans.trim() || def;
-  let g = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Traces (itinéraire BRouter, données OpenStreetMap)" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(name)}</name><trkseg>\n`;
-  r.pts.forEach(p => { g += `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">${isFinite(p.ele) ? `<ele>${Math.round(p.ele * 10) / 10}</ele>` : ''}</trkpt>\n`; });
-  g += '</trkseg></trk>\n</gpx>\n';
+  const g = routeGPX(name, r.pts);
   planClose();
   try { await addFile(g, name + '.gpx'); toast('Itinéraire enregistré dans tes traces', 3500); }
+  catch(e){ toast(e.message); }
+});
+
+/* ---------- Recherche d'un lieu (IGN en France, swisstopo en Suisse, OpenStreetMap ailleurs) ---------- */
+var foundHold = false;                                           // vrai tant qu'on regarde le lieu trouvé : pas de retour automatique sur moi
+let foundMk = null, findReq = 0, findT = null, findHits = [];
+const fNorm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
+const fBare = s => fNorm(s).replace(/^(le|la|les|l|il|lo|the) /, '');
+const one = v => Array.isArray(v) ? v[0] : v;
+const fCap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+const OSM_FR = {peak:'Sommet', volcano:'Sommet', saddle:'Col', mountain_pass:'Col', ridge:'Crête', glacier:'Glacier', water:'Lac', lake:'Lac', reservoir:'Lac', spring:'Source',
+  waterfall:'Cascade', valley:'Vallée', cliff:'Falaise', cave_entrance:'Grotte', river:'Rivière', stream:'Ruisseau', alpine_hut:'Refuge', wilderness_hut:'Abri', hut:'Cabane',
+  camp_site:'Camping', hotel:'Hôtel', viewpoint:'Point de vue', attraction:'Site', parking:'Parking', station:'Gare', city:'Ville', town:'Ville', village:'Village',
+  hamlet:'Hameau', isolated_dwelling:'Lieu-dit', locality:'Lieu-dit', suburb:'Quartier', neighbourhood:'Quartier', administrative:'Commune'};
+async function findJson(url){
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
+  try { const r = await fetch(url, {signal:ctl.signal}); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(to); }
+}
+const FIND_SRC = [
+  async (q, c) => (await findJson(`https://data.geopf.fr/geocodage/search?q=${q}&index=poi&limit=15&lat=${c.lat}&lon=${c.lon}`)).features.map(f => {
+    const p = f.properties, cats = [].concat(p.category || []);
+    return {name:one(p.toponym) || one(p.name), type:cats.includes('commune') ? 'Commune' : fCap(cats[0]), ctx:[one(p.city), one(p.postcode)].filter(Boolean).join(', '),
+      lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]};
+  }),
+  async (q) => (await findJson(`https://api3.geo.admin.ch/rest/services/api/SearchServer?searchText=${q}&type=locations&origins=gg25,gazetteer&sr=4326&lang=fr&limit=15`)).results.map(({attrs:a}) => {
+    const d = new DOMParser().parseFromString(a.label, 'text/html'), b = d.querySelector('b'), i = d.querySelector('i');
+    const name = (b || d.body).textContent.trim(), type = a.origin === 'gg25' ? 'Commune' : i ? i.textContent.trim() : '';
+    if (b) b.remove(); if (i) i.remove();
+    return {name:name.replace(/ \([A-Z]{2}\)$/, ''), type, ctx:d.body.textContent.replace(/\([A-Z]{2}\)/, '').replace(/^[\s-]+/, '').trim() || 'Suisse', lat:+a.lat, lon:+a.lon};
+  }),
+  async (q, c) => (await findJson(`https://photon.komoot.io/api/?q=${q}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lon}`)).features
+    .filter(f => f.properties.name && f.properties.osm_key !== 'highway').map(f => {
+      const p = f.properties;
+      return {name:p.name, type:OSM_FR[p.osm_value] || '', ctx:[...new Set([p.city || p.county, p.state, p.countrycode === 'FR' ? '' : p.country].filter(x => x && x !== p.name))].join(', '),
+        lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]};
+    })
+];
+// Classement : d'abord les noms qui correspondent le mieux, puis les plus proches du centre de la carte
+function findSort(all, q, c){
+  const nq = fBare(q), words = nq.split(' ');
+  const has = (txt) => { const w = txt.split(' '); return words.every(x => w.some(y => y.startsWith(x))); };
+  all.forEach(h => {
+    const n = fBare(h.name);
+    h.tier = n === nq ? 0 : n.startsWith(nq) || has(n) ? 1 : has(n + ' ' + fNorm(h.ctx)) ? 2 : 3;
+    h.cost = Math.log2(1 + hav(c, h) / 1000) + (/commune|ville/i.test(h.type) ? -2 : /sommet|col$|^col|pic|refuge|lac|glacier/i.test(h.type) ? -1 : 0);
+  });
+  if (all.some(h => h.tier < 3)) all = all.filter(h => h.tier < 3);
+  all.sort((a, b) => a.tier - b.tier || a.cost - b.cost);
+  const out = [];                                                // même nom à moins de 1 km : un seul résultat
+  for (const h of all) if (!out.some(o => hav(o, h) < 1000 && fBare(o.name) === fBare(h.name))) out.push(h);
+  return out.slice(0, 12);
+}
+function findRender(){
+  const me = meMarker ? meMarker.getLatLng() : null;
+  $('find-list').innerHTML = findHits.map((h, i) => `<button type="button" class="opt" data-i="${i}"><span><b>${esc(h.name)}</b><i>${esc([h.type, h.ctx].filter(Boolean).join(' · '))}</i></span>${me ? `<small>${km(hav({lat:me.lat, lon:me.lng}, h))}</small>` : ''}</button>`).join('');
+}
+async function findRun(){
+  clearTimeout(findT);
+  const q = $('find-q').value.trim(), id = ++findReq;
+  findHits = []; findRender();
+  if (q.length < 3){ $('find-msg').textContent = 'Tape au moins 3 lettres.'; return; }
+  $('find-msg').textContent = 'Recherche…';
+  const ll = map.getCenter(), c = {lat:+ll.lat.toFixed(4), lon:+ll.lng.toFixed(4)};
+  let all = [], fails = 0;
+  const show = () => { if (id === findReq && all.length){ findHits = findSort(all.slice(), q, c); findRender(); $('find-msg').textContent = ''; } };
+  const early = setTimeout(show, 1500);                          // un service lent ne retarde pas les autres
+  await Promise.all(FIND_SRC.map(f => f(encodeURIComponent(q), c)
+    .then(r => { all = all.concat(r.filter(h => h.name && isFinite(h.lat) && isFinite(h.lon))); }, () => { fails++; })));
+  clearTimeout(early);
+  if (id !== findReq) return;
+  show();
+  if (!all.length) $('find-msg').textContent = fails === FIND_SRC.length ? 'Recherche impossible : il faut du réseau.' : 'Aucun lieu trouvé. Vérifie l’orthographe.';
+}
+function findClose(){ $('find-q').blur(); $('finder').hidden = true; findReq++; clearTimeout(findT); }
+function foundClear(){ if (foundMk){ map.removeLayer(foundMk); foundMk = null; } foundHold = false; gotoReset(); }
+function findGo(h){
+  findClose(); foundClear(); clearTimeout(refollowT);
+  foundHold = true; follow = false; syncCenter();
+  if (!plan.on) gotoOpen(h);
+  const ll = L.latLng(h.lat, h.lon);
+  map.setView(ll, /commune|ville/i.test(h.type) ? 13 : 15, {animate:false});
+  if (!plan.on){                                                 // au milieu de la partie visible, entre les chiffres et les boutons
+    const v = visRect(), P = L.point((v.l + v.r) / 2, (v.t + v.b) / 2);
+    map.panTo(map.containerPointToLatLng(map.getSize().divideBy(2).add(map.latLngToContainerPoint(ll).subtract(P))), {animate:false});
+  }
+  foundMark(h);
+}
+function foundMark(h){
+  const ll = L.latLng(h.lat, h.lon);
+  foundMk = L.marker(ll, {interactive:false, zIndexOffset:800, icon:L.divIcon({className:'found', iconSize:[36,46], iconAnchor:[18,45],
+    html:'<svg width="36" height="46" viewBox="0 0 36 46"><path d="M18 45C18 45 3 28 3 17a15 15 0 0 1 30 0C33 28 18 45 18 45Z" fill="#1F6FD1" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="17" r="5.5" fill="#fff"/></svg>'})}).addTo(map);
+  foundMk.bindTooltip(esc(h.name) + ' ✕', {permanent:true, direction:'top', offset:[0,-44], className:'found-tip'});
+  // Toucher l'étiquette efface le repère, sans toucher la carte dessous
+  const tip = foundMk.getTooltip().getElement();
+  L.DomEvent.disableClickPropagation(tip); L.DomEvent.on(tip, 'click', foundClear);
+}
+$('find').addEventListener('click', () => { $('finder').hidden = false; $('find-q').focus(); $('find-q').select(); if (!findHits.length) $('find-msg').textContent = 'Tape au moins 3 lettres.'; });
+$('find-close').addEventListener('click', findClose);
+$('finder').addEventListener('click', e => { if (e.target === $('finder')) findClose(); });
+$('find-form').addEventListener('submit', e => { e.preventDefault(); $('find-q').blur(); findRun(); });
+$('find-q').addEventListener('input', () => { clearTimeout(findT); findReq++; findT = setTimeout(findRun, 500); });
+$('find-list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) findGo(findHits[+b.dataset.i]); });
+
+/* ---------- Y aller à pied : appui long sur la carte ou lieu trouvé (calcul par BRouter) ---------- */
+const go2 = {to:null, line:null, edge:null, route:null, alt:0, req:0, tried:false};
+const SAC = {demanding_mountain_hiking:[3, 'T3, sentier exposé par endroits'], alpine_hiking:[4, 'T4, hors sentier, passages exposés'],
+  demanding_alpine_hiking:[5, 'T5, itinéraire alpin difficile'], difficult_alpine_hiking:[6, 'T6, itinéraire alpin très difficile']};
+function gotoReset(){
+  go2.req++; go2.to = go2.route = null;
+  [go2.line, go2.edge].forEach(l => l && map.removeLayer(l)); go2.line = go2.edge = null;
+  if (document.body.classList.contains('going')){ document.body.classList.remove('going'); layout(); }
+}
+function gotoOpen(h){
+  gotoReset(); go2.to = h; go2.alt = 0;
+  document.body.classList.add('going'); $('climbpop').classList.remove('on');
+  gotoShow(h.name, [h.type, h.ctx].filter(Boolean).join(' · '));
+}
+function gotoShow(info, sub, busy){
+  $('goto-info').textContent = info; $('goto-sub').textContent = sub;
+  $('goto-go').textContent = go2.route ? 'Suivre' : 'Y aller à pied'; $('goto-go').disabled = !!busy;
+  $('goto-alt').style.display = go2.route ? '' : 'none';
+  layout();
+}
+// Ma position : la dernière connue si elle a moins de 2 min, sinon une nouvelle mesure
+function gotoFrom(){
+  if (lastFix && Date.now() - lastFix.t < 120000) return Promise.resolve({lat:lastFix.lat, lon:lastFix.lon});
+  return new Promise((ok, ko) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({lat:p.coords.latitude, lon:p.coords.longitude}), ko,
+    {enableHighAccuracy:true, timeout:15000, maximumAge:60000}) : ko());
+}
+async function gotoCalc(alt){
+  const h = go2.to, id = ++go2.req; if (!h) return;
+  const old = go2.route;
+  gotoShow(h.name, 'Calcul de l’itinéraire à pied…', true); $('goto-alt').style.display = 'none';
+  const fail = m => {
+    if (id !== go2.req) return;
+    if (old){ toast(m, 3500); go2.alt = 3; gotoResult(); } else gotoShow(h.name, m);
+  };
+  let from; try { from = await gotoFrom(); } catch(e){ return fail('Position introuvable : va à découvert et réessaie.'); }
+  if (id !== go2.req) return;
+  const crow = hav(from, h);
+  if (crow < 30) return fail('Tu y es déjà.');
+  if (crow > 50000) return fail(`À ${km(crow)} à vol d’oiseau : trop loin pour un itinéraire à pied.`);
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const ll = [from, h].map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join('|');
+    const res = await fetch(`https://brouter.de/brouter?lonlats=${encodeURIComponent(ll)}&profile=hiking-mountain&alternativeidx=${alt}&format=geojson`, {signal:ctl.signal});
+    const txt = await res.text();
+    if (id !== go2.req) return;
+    if (!res.ok || txt.trim()[0] !== '{') return fail(old ? 'Pas d’autre chemin trouvé.' : 'Aucun chemin trouvé jusqu’à ce point. Choisis un point plus près d’un sentier.');
+    const f = JSON.parse(txt).features[0], pts = f.geometry.coordinates.map(c => ({lon:c[0], lat:c[1], ele:c.length > 2 ? c[2] : NaN}));
+    if (pts.length < 2) return fail('Aucun chemin trouvé jusqu’à ce point.');
+    let sac = null;
+    for (const m of String(JSON.stringify(f.properties.messages || '')).matchAll(/sac_scale=(\w+)/g)){ const v = SAC[m[1]]; if (v && (!sac || v[0] > sac[0])) sac = v; }
+    const t = buildTrack(pts, [], '');
+    go2.alt = alt;
+    go2.route = {pts, from, dist:t.total, up:t.up, down:t.down, h:modelHours(t.total, t.up, t.down, ACTS.rando), sac, gap:hav(pts[pts.length - 1], h), gap0:hav(pts[0], from)};
+    gotoResult(true);
+  } catch(e){ fail(e.name === 'AbortError' ? 'Le calcul a pris trop de temps. Réessaie.' : 'Calcul impossible : il faut du réseau.'); }
+  finally { clearTimeout(to); }
+}
+function gotoResult(fit){
+  const r = go2.route, h = go2.to, warn = [];
+  if (r.sac) warn.push(`Passages ${r.sac[1]}.`);
+  if (r.gap > 50) warn.push(`Le chemin s’arrête à ${km(r.gap)} du point : la fin est hors sentier.`);
+  if (r.gap0 > 100) warn.push(`Il commence à ${km(r.gap0)} de toi.`);
+  if (act === 'ski') warn.push('Sentier d’été : vérifie la neige et le bulletin.');
+  gotoShow(`${fr(r.dist / 1000, 1)} km, D+ ${fr(Math.round(r.up))} m, environ ${dur(r.h)}`, warn.join(' ') || `${h.name}, à pied par les sentiers`);
+  const lls = r.pts.map(p => [p.lat, p.lon]);
+  [go2.line, go2.edge].forEach(l => l && map.removeLayer(l));
+  go2.edge = L.polyline([[[r.from.lat, r.from.lon], lls[0]], [lls[lls.length - 1], [h.lat, h.lon]]], {color:'#1F6FD1', weight:4, dashArray:'2 9', interactive:false}).addTo(map);
+  go2.line = L.polyline(lls, {color:'#1F6FD1', weight:7, opacity:.95, interactive:false}).addTo(map);
+  if (fit){ foundHold = true; follow = false; syncCenter(); map.fitBounds(go2.line.getBounds().extend([h.lat, h.lon]), {...fitPad(), animate:false}); }
+}
+let holdAt = 0;
+map.on('contextmenu', e => {
+  if (plan.on || !$('lock').hidden || Date.now() - holdAt < 1000) return;
+  holdAt = Date.now();
+  foundClear(); clearTimeout(refollowT); foundHold = true; follow = false; syncCenter();
+  const h = {lat:e.latlng.lat, lon:e.latlng.lng, name:'Point choisi'};
+  foundMark(h); gotoOpen(h); gotoCalc(0);
+});
+$('goto-alt').addEventListener('click', () => gotoCalc((go2.alt + 1) % 4));
+$('goto-quit').addEventListener('click', () => { foundClear(); $('center').click(); });
+$('goto-go').addEventListener('click', async () => {
+  const r = go2.route, h = go2.to;
+  if (!r){ gotoCalc(0); return; }
+  if (T && watchId != null && !confirm('Remplacer la trace suivie par cet itinéraire ? L’enregistrement de ta sortie continue.')) return;
+  const name = h.name === 'Point choisi' ? `À pied ${fr(r.dist / 1000, 1)} km` : `À pied, ${h.name}`;
+  foundClear();
+  if (act === 'vtt' && watchId == null) setAct('rando');         // durées et pentes de la marche
+  try { await addFile(routeGPX(name, r.pts), name + '.gpx'); toast(watchId == null ? 'Itinéraire prêt : touche Démarrer' : 'Itinéraire prêt, suis la trace', 4000); }
   catch(e){ toast(e.message); }
 });
 
@@ -1632,8 +1883,8 @@ function sunset(date, lat, lon){
 
 /* ---------- Navigation : montée, arrivée, points ---------- */
 let sess = null, alerted = new Set();
-function modelHours(dist, up, down){
-  const a = A(), th = dist / 1000 / a.flat, tv = up / a.up + down / a.down;
+function modelHours(dist, up, down, a = A()){
+  const th = dist / 1000 / a.flat, tv = up / a.up + down / a.down;
   return Math.max(th, tv) + Math.min(th, tv) / 2;
 }
 function climbInfo(along){
@@ -2361,7 +2612,7 @@ function placeMe(c, spd){
   if (!meMarker){
     meMarker = L.marker(ll, {icon:L.divIcon({className:'me', html:'<div class="me-dot"><div class="me-arrow"></div></div>', iconSize:[28,28], iconAnchor:[14,14]}), zIndexOffset:1000, interactive:false}).addTo(map);
     accCircle = L.circle(ll, {radius:c.accuracy, weight:1, color:'#16181D', fillOpacity:.07, interactive:false}).addTo(map);
-    showAt(ll, fZoom(ll), true);
+    if (follow || !foundHold) showAt(ll, fZoom(ll), true);           // un lieu cherché est affiché : on ne quitte pas la vue
   } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
   // Je bouge vraiment (déplacement de plus de 25 m, pas la dérive du GPS à l'arrêt) : l'écran se rallume
   if (c.accuracy < 30){
@@ -2744,13 +2995,14 @@ $('sos-share').addEventListener('click', async () => {
 /* ---------- Centrer, profil, verrou ---------- */
 let refollowT = null, compassAsked = false;
 map.on('dragstart', () => {
+  if (follow) foundHold = false;
   follow = false; syncCenter();
   clearTimeout(refollowT);
 });
 map.on('dragend', () => {
   clearTimeout(refollowT);
   refollowT = setTimeout(() => {
-    if (follow || !meMarker || plan.on || !$('summary').hidden) return;
+    if (follow || !meMarker || plan.on || foundHold || !$('summary').hidden) return;
     follow = true; syncCenter(); resetFollow(meMarker.getLatLng());
   }, 20000);
 });
@@ -2766,7 +3018,7 @@ function userZoomed(){ manualZoom = true; syncCenter(); }
 map.getContainer().addEventListener('touchstart', e => { if (e.touches.length >= 2) userZoomed(); }, {passive:true});
 map.on('dblclick', userZoomed);
 $('center').addEventListener('click', () => {
-  clearTimeout(refollowT); manualZoom = false; follow = true; syncCenter();
+  clearTimeout(refollowT); foundHold = false; manualZoom = false; follow = true; syncCenter();
   if (meMarker) resetFollow(meMarker.getLatLng());
   else if (trackLine) map.fitBounds(trackLine.getBounds(), fitPad());
 });
@@ -3716,7 +3968,7 @@ function fitVals(){
 function layout(){
   fitVals();
   const hidden = document.body.classList.contains('nopanel');
-  document.documentElement.style.setProperty('--panel-h', (hidden ? 90 : $('panel').offsetHeight + 16) + 'px');
+  document.documentElement.style.setProperty('--panel-h', (document.body.classList.contains('going') ? $('gotobar').offsetHeight + 16 : hidden ? 90 : $('panel').offsetHeight + 16) + 'px');
   document.documentElement.style.setProperty('--hud-b', ($('hud').getBoundingClientRect().bottom + 8) + 'px');
   drawProfile(lastAlong);
 }
