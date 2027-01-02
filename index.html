@@ -986,7 +986,7 @@ body.compact .sub{display:none}
     <details><summary>8. La carte</summary><div class="body">
       <ul>
         <li>La trace est <b>colorée selon la pente</b> : vert, bleu, orange puis rouge quand ça monte ou descend fort. Les seuils dépendent de l’activité : VTT 5, 8 et 12 % ; randonnée 10, 20 et 30 % ; ski 15, 22 et 30°. La légende est dans le Menu.</li>
-        <li>Les petites <b>flèches</b> blanches indiquent le sens de parcours.</li>
+        <li>Les <b>flèches</b> noires le long de la trace indiquent le sens de parcours. Elles restent visibles à tous les zooms.</li>
         <li>Ton parcours réel se dessine en <b>pointillés roses bordés de blanc</b>.</li>
         <li>Le <b>Relief LiDAR</b> (Menu, sous Fond de carte) montre le sol nu en relief ombré, sans les arbres : <b>Sur la carte</b> le mêle au fond, <b>Seul</b> cache la carte. Il couvre la Suisse et la plus grande partie de la France.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
@@ -1382,16 +1382,33 @@ function drawTrack(){
       }
     }
   }
-  // Flèches de sens de parcours
-  const step = clamp(T.total / 30, 150, 1000);
-  for (let d = step / 2; d < T.total; d += step){
-    const i = idxAt(d), a = T.pts[i], b = T.pts[Math.min(i + 1, T.pts.length - 1)];
-    const p = {lat:a.lat + (b.lat - a.lat) * ((d - T.cum[i]) / ((T.cum[i+1] - T.cum[i]) || 1)), lon:a.lon + (b.lon - a.lon) * ((d - T.cum[i]) / ((T.cum[i+1] - T.cum[i]) || 1))};
-    const r = bearing(a, b);
-    L.marker([p.lat, p.lon], {interactive:false, keyboard:false, icon:L.divIcon({className:'dir', iconSize:[16,16], iconAnchor:[8,8],
-      html:`<svg width="16" height="16" viewBox="0 0 16 16" style="transform:rotate(calc(${r}deg + var(--mb,0deg)))"><path d="M3 13 L8 2.5 L13 13 L8 10 Z" fill="#fff" stroke="#16181D" stroke-width="1.4" stroke-linejoin="round"/></svg>`})}).addTo(trackGroup);
+  clearDirs(); drawDirs();
+}
+// Flèches de sens de parcours : une tous les 90 px environ quel que soit le zoom, seulement dans la zone affichée
+const dirGroup = L.layerGroup().addTo(map), dirs = new Map();
+let dirStep = 0;
+function clearDirs(){ dirGroup.clearLayers(); dirs.clear(); dirStep = 0; }
+function pointAt(d){
+  d = clamp(d, 0, T.total);
+  const i = idxAt(d), a = T.pts[i], b = T.pts[Math.min(i + 1, T.pts.length - 1)], u = clamp((d - T.cum[i]) / ((T.cum[i+1] - T.cum[i]) || 1), 0, 1);
+  return {lat:a.lat + (b.lat - a.lat) * u, lon:a.lon + (b.lon - a.lon) * u};
+}
+function drawDirs(){
+  if (!T || !T.total){ clearDirs(); return; }
+  if (!map._loaded) return;                                      // carte pas encore cadrée : moveend rappellera
+  const mpp = 156543 * Math.cos(rad(T.pts[0].lat)) / Math.pow(2, map.getZoom()), step = Math.max(25, 90 * mpp);
+  if (Math.abs(step - dirStep) > .01 * step){ clearDirs(); dirStep = step; }
+  const bb = map.getBounds().pad(.4);
+  for (let k = 0, d = step / 2; d < T.total; k++, d += step){
+    const p = pointAt(d), vis = bb.contains([p.lat, p.lon]), m = dirs.get(k);
+    if (!vis){ if (m){ dirGroup.removeLayer(m); dirs.delete(k); } continue; }
+    if (m) continue;
+    const r = bearing(pointAt(d - 9 * mpp), pointAt(d + 9 * mpp));
+    dirs.set(k, L.marker([p.lat, p.lon], {interactive:false, keyboard:false, icon:L.divIcon({className:'dir', iconSize:[26,26], iconAnchor:[13,13],
+      html:`<svg width="26" height="26" viewBox="0 0 16 16" style="transform:rotate(calc(${r}deg + var(--mb,0deg)))"><path d="M3 13 L8 2.5 L13 13 L8 10 Z" fill="#16181D" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`})}).addTo(dirGroup));
   }
 }
+map.on('moveend zoomend', drawDirs);
 
 function showTrack(fit){
   lastIdx = null; alerted = new Set(); sess = null; resetVoice();
@@ -1502,7 +1519,7 @@ $('notrack').addEventListener('click', () => {
 // Retire la trace GPX de la carte (elle reste dans la bibliothèque)
 function unloadTrack(){
   T = null; trackRec = null; trackLine = null; lastAlong = null; lastIdx = null;
-  trackGroup.clearLayers(); wptLayer.clearLayers(); if (rejoinLine) rejoinLine.setLatLngs([]);
+  trackGroup.clearLayers(); clearDirs(); wptLayer.clearLayers(); if (rejoinLine) rejoinLine.setLatLngs([]);
   $('offtrack').classList.remove('on');
   store.set('tvtt-cur', 'none');
   setFreeMode(true); drawProfile(null);
