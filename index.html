@@ -206,6 +206,15 @@ body.big .sheet button,body.big .sheet .filebtn{min-height:64px;font-size:21px}
 .me-arrow{position:absolute;inset:0;display:none}
 .me-arrow::before{content:"";position:absolute;left:50%;top:-7px;transform:translateX(-50%);
   border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #16181D}
+.agbar{position:fixed;z-index:1900;left:50%;bottom:calc(var(--panel-h) + 18px);transform:translateX(-50%);width:min(560px,94vw);box-sizing:border-box;
+  display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:#14202c;color:#fff;box-shadow:0 3px 14px rgba(0,0,0,.45);font:15px/1.35 system-ui,sans-serif}
+.agbar[hidden]{display:none}
+.agbar div{flex:1;min-width:0}
+.agbar b{display:block}
+.agbar span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;opacity:.85}
+.agbar button{flex:none;width:48px;height:48px;border:0;border-radius:12px;background:#1F6FD1;color:#fff;font-size:18px}
+#ag-x{background:#3a4754}
+.wnum.aud div{background:#B4460F}
 .wnum{background:none;border:none}
 .wnum div{min-width:30px;height:30px;padding:0 5px;box-sizing:border-box;border-radius:15px;background:#1F6FD1;color:#fff;border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.55);font:800 16px/25px system-ui,sans-serif;text-align:center;white-space:nowrap}
 .wpt{background:none;border:none}
@@ -612,7 +621,7 @@ body.compact .sub{display:none}
     </div>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
     <!-- À mettre à jour à chaque publication : date et heure de Paris -->
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 02/01/2027 à 17 h 18</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 02/01/2027 à 17 h 35</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -1119,6 +1128,11 @@ body.compact .sub{display:none}
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="agbar" id="agbar" role="region" aria-label="Guide audio" hidden>
+  <button id="ag-p" type="button"></button>
+  <div><b id="ag-t"></b><span id="ag-s"></span></div>
+  <button id="ag-x" type="button" aria-label="Arrêter">✕</button>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
@@ -1250,6 +1264,8 @@ let T = null, trackRec = null, lastIdx = null, trackLine = null;
 const trackGroup = L.layerGroup().addTo(map), wptLayer = L.layerGroup().addTo(map);
 let colorMode = store.get('tvtt-color', 'slope');
 
+// Commentaire d'une étape (<desc> du GPX) : lu à voix haute à l'arrivée s'il s'agit d'un vrai texte
+const audioText = t => { t = (t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); return t.length >= 60 ? t : ''; };
 function parseGPX(text){
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('Ce fichier n’est pas un GPX lisible.');
@@ -1262,7 +1278,8 @@ function parseGPX(text){
   if (pts.length < 2) throw new Error('Aucune trace trouvée dans ce fichier.');
   let wpts = [...doc.getElementsByTagName('wpt')].map(w => ({
     lat:+w.getAttribute('lat'), lon:+w.getAttribute('lon'),
-    name:((w.getElementsByTagName('name')[0] || {}).textContent || '').trim()
+    name:((w.getElementsByTagName('name')[0] || {}).textContent || '').trim(),
+    audio:audioText((w.getElementsByTagName('desc')[0] || {}).textContent)
   })).filter(p => isFinite(p.lat) && isFinite(p.lon));
   // Pas de points : les étapes sont les tracés successifs du fichier, ou les points nommés d'un itinéraire
   const nm = e => { const c = [...e.children].find(x => x.localName === 'name'); return c ? c.textContent.trim() : ''; };
@@ -1521,7 +1538,7 @@ function drawDirs(){
 map.on('moveend zoomend', drawDirs);
 
 function showTrack(fit){
-  lastIdx = null; alerted = new Set(); sess = null; resetVoice(); resetGuide();
+  lastIdx = null; alerted = new Set(); sess = null; agStop(); resetVoice(); resetGuide();
   trackLine = L.polyline(T.pts.map(p => [p.lat, p.lon]));
   drawTrack();
   wptLayer.clearLayers();
@@ -1530,10 +1547,12 @@ function showTrack(fit){
   T.wpts.slice().sort((a, b) => (a.num || 0) - (b.num || 0)).forEach(w => { const g = spots.find(x => hav(x[0], w) < 15); if (g) g.push(w); else spots.push([w]); });
   spots.forEach(g => {
     const w = g[0];
-    L.marker([w.lat, w.lon], w.num
-      ? {zIndexOffset:500 - w.num, icon:L.divIcon({className:'wnum', html:`<div>${g.map(x => x.num).join(' · ')}</div>`, iconSize:g.length > 1 ? [22 + 16 * g.length, 30] : [30, 30]})}
+    const aud = g.find(x => x.audio);
+    const mk = L.marker([w.lat, w.lon], w.num
+      ? {zIndexOffset:500 - w.num, icon:L.divIcon({className:aud ? 'wnum aud' : 'wnum', html:`<div>${g.map(x => x.num).join(' · ')}</div>`, iconSize:g.length > 1 ? [22 + 16 * g.length, 30] : [30, 30]})}
       : {icon:L.divIcon({className:'wpt', html:'<div></div>', iconSize:[12,12]})})
       .bindTooltip(g.map(x => esc(wLabel(x))).join('<br>'), {direction:'top', offset:[0, w.num ? -14 : 0]}).addTo(wptLayer);
+    if (aud) mk.on('click', () => agPlay(aud));
   });
   const s = T.pts[0];
   L.circleMarker([s.lat, s.lon], {radius:7, color:'#fff', weight:3, fillColor:'#2E9E4F', fillOpacity:1}).addTo(wptLayer).bindTooltip('Départ');
@@ -1636,7 +1655,7 @@ $('notrack').addEventListener('click', () => {
 });
 // Retire la trace GPX de la carte (elle reste dans la bibliothèque)
 function unloadTrack(){
-  T = null; trackRec = null; trackLine = null; lastAlong = null; lastIdx = null;
+  agStop(); T = null; trackRec = null; trackLine = null; lastAlong = null; lastIdx = null;
   trackGroup.clearLayers(); clearDirs(); wptLayer.clearLayers(); if (rejoinLine) rejoinLine.setLatLngs([]);
   $('offtrack').classList.remove('on');
   store.set('tvtt-cur', 'none');
@@ -2172,20 +2191,61 @@ function pickVoice(){ try { const v = speechSynthesis.getVoices(); frVoice = v.f
 if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 // État de la commande vocale (déclaré ici car say() met le micro en pause pendant qu'elle parle)
 const vc = {want:false, rec:null, listening:false, speaking:0, pend:null, fails:0, errT:0, err:''};
-function say(text, force){
+function say(text, force, then){
   if (!('speechSynthesis' in window) || (!voiceOn && !force)) return;
   try {
     const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; if (frVoice) u.voice = frVoice; u.rate = 1; u.volume = 1;
+    if (then && !vc.want){
+      let fin = false;
+      const next = () => { if (!fin){ fin = true; then(); } };
+      u.onend = next; u.onerror = next;
+    }
     if (vc.want){
       vc.speaking++; if (vc.rec){ try { vc.rec.abort(); } catch(e){} }
       let fin = false;
-      const done = () => { if (fin) return; fin = true; vc.speaking = Math.max(0, vc.speaking - 1); if (!vc.speaking) setTimeout(vcListen, 350); };
+      const done = () => { if (fin) return; fin = true; vc.speaking = Math.max(0, vc.speaking - 1); if (then) then(); if (!vc.speaking) setTimeout(vcListen, 350); };
       u.onend = done; u.onerror = done;
       setTimeout(done, 4000 + text.length * 110);              // sécurité si iOS ne signale pas la fin de la phrase
     }
     speechSynthesis.speak(u);
   } catch(e){}
 }
+/* ---------- Guide audio : commentaire d'une étape, lu à l'arrivée ou en touchant son numéro ---------- */
+// Phrase par phrase : les annonces de direction passent entre deux phrases, et la pause reprend au bon endroit
+let AG = null;
+function agPlay(w){
+  if (!('speechSynthesis' in window)){ toast('Lecture vocale indisponible sur cet appareil', 4000); return; }
+  if (AG && AG.w === w){ agToggle(); return; }
+  agStop();
+  AG = {w, i:0, run:0, on:false, parts:w.audio.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g).map(x => x.trim()).filter(Boolean)};
+  agToggle();
+}
+function agNext(run){
+  if (!AG || !AG.on || AG.run !== run) return;
+  if (AG.i >= AG.parts.length){ agStop(); return; }
+  const g = AG; agRender();
+  say(g.parts[g.i], true, () => { if (AG === g && g.on && g.run === run){ g.i++; agNext(run); } });
+}
+function agToggle(){
+  if (!AG) return;
+  AG.on = !AG.on; AG.run++;
+  if (AG.on) agNext(AG.run); else try { speechSynthesis.cancel(); } catch(e){}
+  agRender();
+}
+function agStop(){
+  const was = AG && AG.on; AG = null;
+  if (was) try { speechSynthesis.cancel(); } catch(e){}
+  agRender();
+}
+function agRender(){
+  const b = $('agbar'); b.hidden = !AG; if (!AG) return;
+  $('ag-t').textContent = wLabel(AG.w);
+  $('ag-s').textContent = AG.parts[AG.i] || '';
+  $('ag-p').textContent = AG.on ? '❚❚' : '▶';
+  $('ag-p').setAttribute('aria-label', AG.on ? 'Mettre en pause' : 'Reprendre');
+}
+$('ag-p').addEventListener('click', agToggle);
+$('ag-x').addEventListener('click', agStop);
 const sDist = d => d < 1000 ? `${Math.max(50, Math.round(d / 50) * 50)} mètres` : `${fr(d / 1000, 1)} kilomètres`;
 const sSlope = g => A().unit === '°' ? `${Math.round(slopeVal(g))} degrés` : `${Math.round(Math.abs(g))} pour cent`;
 function resetVoice(){ vs = {steep:new Set(), ap:new Set(), half:new Set(), top:new Set(), wpt:new Set(), km:null, offT:0, late:false}; }
@@ -3218,7 +3278,8 @@ function onPos(p){
     // Alerte à l'approche des points du GPX
     T.wpts.forEach(w => {
       if (w.num && !off && G.a != null && Math.abs(w.along - G.a) > 200) return;   // même endroit, mais pour un autre passage
-      if (!alerted.has(w) && hav(here, w) < 100){ alerted.add(w); toast(`À proximité : ${w.num || w.name ? wLabel(w) : 'point de la trace'}`, 4000); beep(); say(wSay(w)); }
+      if (!alerted.has(w) && hav(here, w) < 100){ alerted.add(w); toast(`À proximité : ${w.num || w.name ? wLabel(w) : 'point de la trace'}`, 4000); beep(); say(wSay(w));
+        if (w.audio){ if (voiceOn && !(AG && AG.on)) agPlay(w); else toast(`${wLabel(w)} : touche son numéro pour écouter`, 6000); } }
     });
   }
   updateNav(T ? lastAlong : null);
@@ -3397,7 +3458,7 @@ const answer = t => Promise.resolve(t).then(x => say(x, true));
 const CMDS = [
   [/\b(heure limite|limite)\b/, () => answer(turnSpeech())],
   [/\b(arrete d ecouter|arrete le micro|micro coupe|stop micro|coupe le micro)\b/, () => { say('Micro coupé', true); vcStop(true); }],
-  [/\b(silence|tais toi|chut)\b/, () => { try { speechSynthesis.cancel(); } catch(e){} }],
+  [/\b(silence|tais toi|chut)\b/, () => { agStop(); try { speechSynthesis.cancel(); } catch(e){} }],
   [/\bannonces? (coupees?|desactivees?|off)\b|\bcoupe les annonces\b/, () => { voiceOn = false; store.set('tvtt-voice', '0'); say('Annonces coupées', true); }],
   [/\bannonces? (activees?|on|remises?)\b|\bactive les annonces\b/, () => { voiceOn = true; store.set('tvtt-voice', '1'); say('Annonces activées', true); }],
   [/\b(revenir sur mes pas|retour au depart|demi tour)\b/, () => confirmCmd('Revenir sur tes pas jusqu’au départ ?', backSame)],
