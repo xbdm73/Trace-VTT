@@ -206,6 +206,8 @@ body.big .sheet button,body.big .sheet .filebtn{min-height:64px;font-size:21px}
 .me-arrow{position:absolute;inset:0;display:none}
 .me-arrow::before{content:"";position:absolute;left:50%;top:-7px;transform:translateX(-50%);
   border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #16181D}
+.wnum{background:none;border:none}
+.wnum div{min-width:30px;height:30px;padding:0 5px;box-sizing:border-box;border-radius:15px;background:#1F6FD1;color:#fff;border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.55);font:800 16px/25px system-ui,sans-serif;text-align:center;white-space:nowrap}
 .wpt{background:none;border:none}
 .wpt div{width:12px;height:12px;border-radius:2px;background:#fff;border:3px solid #16181D;transform:rotate(45deg)}
 .dir{background:none;border:none}
@@ -496,7 +498,7 @@ body.compact .sub{display:none}
 
 <div class="sheet" id="finder" hidden>
   <div class="sheet-card" role="dialog" aria-label="Chercher un lieu">
-    <form id="find-form" action="#"><input type="search" id="find-q" placeholder="Sommet, col, refuge, village…" aria-label="Nom du lieu" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" id="find-close">Fermer</button></form>
+    <form id="find-form" action="#"><input type="search" id="find-q" placeholder="Rue, adresse, sommet, village…" aria-label="Nom du lieu" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" id="find-close">Fermer</button></form>
     <p class="hint" id="find-msg" role="status"></p>
     <div id="find-list"></div>
   </div>
@@ -856,7 +858,7 @@ body.compact .sub{display:none}
         <tr><td>Verrou</td><td>Bloque l’écran ; appui long pour le débloquer</td></tr>
         <tr><td>Menu</td><td>Réglages, météo, secours</td></tr>
         <tr><td>Appui long sur la carte</td><td>Trouve l’itinéraire à pied jusqu’à ce point</td></tr>
-        <tr><td>Loupe</td><td>Cherche un lieu par son nom (il faut du réseau)</td></tr>
+        <tr><td>Loupe</td><td>Cherche une rue, une adresse ou un lieu (il faut du réseau)</td></tr>
       </table>
       <p><b>Hors trace</b> : bandeau rouge, flèche et bip te ramènent à la trace.</p>
     </div></details>
@@ -997,7 +999,8 @@ body.compact .sub{display:none}
         <li>Ton parcours réel se dessine en <b>pointillés roses bordés de blanc</b>. Il s’interrompt là où le GPS a été coupé.</li>
         <li>Le <b>Relief LiDAR</b> (Menu, sous Fond de carte) montre le sol nu en relief ombré, sans les arbres : <b>Sur la carte</b> le mêle au fond, <b>Seul</b> cache la carte. Il couvre la Suisse et la plus grande partie de la France.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
-        <li>La <b>loupe</b> (à droite) cherche un lieu par son nom : sommet, col, refuge, lac, village… Touche un résultat : la carte s’y place, avec un repère bleu. Touche l’étiquette du repère pour l’effacer, et <b>Centrer</b> pour revenir sur toi. Elle marche aussi pendant la création d’un itinéraire. Il faut du réseau.</li>
+        <li>La <b>loupe</b> (à droite) cherche une rue, une adresse ou un lieu, partout dans le monde : « via Collina », « 12 rue de la République Albertville », sommet, col, refuge, village… Une petite faute de frappe ne gêne pas. Les résultats les plus proches de toi ou de la carte affichée passent en premier ; ajoute la ville pour préciser. Touche <b>Rechercher</b> sur le clavier pour chercher plus loin. Touche un résultat : la carte s’y place, avec un repère bleu. Touche l’étiquette du repère pour l’effacer, et <b>Centrer</b> pour revenir sur toi. Elle marche aussi pendant la création d’un itinéraire. Il faut du réseau.</li>
+        <li><b>Étapes</b> : quand un GPX contient plusieurs étapes, elles sont numérotées <b>1</b>, <b>2</b>, <b>3</b>… sur la carte dans l’ordre du parcours. Touche un numéro pour lire le nom de l’étape. Un repère « 1 · 6 » veut dire que le parcours commence et finit au même endroit.</li>
         <li><b>Y aller à pied</b> : garde le doigt appuyé une seconde sur un point de la carte, ou cherche un lieu avec la loupe puis touche <b>Y aller à pied</b>. L’app trace en bleu le meilleur itinéraire par les sentiers depuis ta position, avec la distance, le D+, la durée et les passages difficiles connus. <b>Autre chemin</b> propose une variante, <b>Suivre</b> en fait ta trace. Il faut du réseau. Les passages difficiles ne sont pas tous renseignés sur la carte : vérifie toujours le terrain.</li>
         <li>Le <b>bouton boussole</b> (à droite) met ton sens de marche en haut de la carte (c’est le réglage par défaut, en portrait comme en paysage) ; ta position reste en bas de l’écran. Touche-le encore pour revenir au nord en haut.</li>
       </ul>
@@ -1256,15 +1259,53 @@ function parseGPX(text){
     return {lat:+n.getAttribute('lat'), lon:+n.getAttribute('lon'), ele: e ? parseFloat(e.textContent) : NaN};
   }).filter(p => isFinite(p.lat) && isFinite(p.lon));
   if (pts.length < 2) throw new Error('Aucune trace trouvée dans ce fichier.');
-  const wpts = [...doc.getElementsByTagName('wpt')].map(w => ({
+  let wpts = [...doc.getElementsByTagName('wpt')].map(w => ({
     lat:+w.getAttribute('lat'), lon:+w.getAttribute('lon'),
     name:((w.getElementsByTagName('name')[0] || {}).textContent || '').trim()
   })).filter(p => isFinite(p.lat) && isFinite(p.lon));
+  // Pas de points : les étapes sont les tracés successifs du fichier, ou les points nommés d'un itinéraire
+  const nm = e => { const c = [...e.children].find(x => x.localName === 'name'); return c ? c.textContent.trim() : ''; };
+  const pos = (e, name) => ({lat:+e.getAttribute('lat'), lon:+e.getAttribute('lon'), name});
+  if (!wpts.length){
+    const trks = [...doc.getElementsByTagName('trk')].map(k => [k.getElementsByTagName('trkpt')[0], nm(k)]).filter(x => x[0]);
+    const rts = nodes[0].localName === 'rtept' ? nodes.filter(nm) : [];
+    if (trks.length > 1) wpts = trks.map(([e, n]) => pos(e, n));
+    else if (rts.length > 1 && rts.length <= 40) wpts = rts.map(e => pos(e, nm(e)));
+    wpts = wpts.filter(p => isFinite(p.lat) && isFinite(p.lon));
+  }
   const nameEl = doc.querySelector('trk > name') || doc.querySelector('rte > name') || doc.querySelector('metadata > name');
   return {pts, wpts, name:(nameEl && nameEl.textContent.trim()) || ''};
 }
 
-function buildTrack(pts, wpts, name){
+/* Numéros des étapes : l'ordre du fichier s'il suit la trace (ou l'ordre inverse, trace retournée), sinon l'ordre de passage */
+function numberWpts(t, rev){
+  const W = t.wpts; if (W.length < 2) return;
+  const n = t.pts.length - 1, best = W.map(w => project(t, w.lat, w.lon, 0, n));
+  const follows = ord => {                                       // rend la position de chaque étape sur la trace, ou null
+    let i = 0, at = -1, prev = null; const al = [];
+    for (const k of ord){
+      if (best[k].d > 300) continue;                             // étape à l'écart de la trace : ne décide pas de l'ordre
+      const lim = best[k].d + 30, from = prev != null && hav(W[prev], W[k]) < 30 ? at + 60 : at - 1;
+      let hit = null;
+      for (; i < n; i++){
+        const p = project(t, W[k].lat, W[k].lon, i, i + 1);
+        if (p.d <= lim && p.along >= from && (!hit || p.d < hit.d)) hit = {d:p.d, along:p.along, i};
+        else if (hit) break;
+      }
+      if (!hit) return null;
+      al[k] = at = hit.along; i = hit.i; prev = k;
+    }
+    return al;
+  };
+  const file = W.map((_, k) => k), back = file.slice().reverse();
+  let ord = null, al = null;
+  for (const o of rev ? [back, file] : [file, back]) if ((al = follows(o))){ ord = o; break; }
+  if (!ord){ ord = file.slice().sort((a, b) => best[a].along - best[b].along); al = []; }
+  ord.forEach((k, j) => { W[k].num = j + 1; W[k].along = al[k] ?? best[k].along; });
+}
+const wLabel = w => w.num ? `${w.num}${w.name ? '. ' + w.name : ''}` : w.name || 'Point';
+const wSay = w => w.num ? `Étape ${w.num}${w.name ? ', ' + w.name : ''}` : w.name || 'Point de passage';
+function buildTrack(pts, wpts, name, rev){
   const hasEle = pts.some(p => isFinite(p.ele));
   let prev = pts.find(p => isFinite(p.ele))?.ele ?? 0;
   pts = pts.map(p => { if (isFinite(p.ele)) prev = p.ele; return {lat:p.lat, lon:p.lon, ele:prev}; });
@@ -1290,8 +1331,9 @@ function buildTrack(pts, wpts, name){
   const eles = pts.map(p => p.ele);
   const t = {pts, wpts, name, cum, cumUp, cumDown, grade, total:cum[n-1], up, down, hasEle,
     minE:eles.reduce((m, e) => Math.min(m, e), Infinity), maxE:eles.reduce((m, e) => Math.max(m, e), -Infinity)};
+  numberWpts(t, rev);
   // Position des points GPX le long de la trace
-  t.wptA = wpts.map(w => { const p = project(t, w.lat, w.lon, 0, n - 1); return {...w, along:p.along, d:p.d}; })
+  t.wptA = wpts.map(w => { const p = project(t, w.lat, w.lon, 0, n - 1); return {...w, along:w.along ?? p.along, d:p.d}; })
     .filter(w => w.d < 200).sort((a, b) => a.along - b.along);
   t.climbs = findClimbs(t);
   t.steep = findSteep(t);
@@ -1482,8 +1524,16 @@ function showTrack(fit){
   trackLine = L.polyline(T.pts.map(p => [p.lat, p.lon]));
   drawTrack();
   wptLayer.clearLayers();
-  T.wpts.forEach(w => L.marker([w.lat, w.lon], {icon:L.divIcon({className:'wpt', html:'<div></div>', iconSize:[12,12]})})
-    .bindTooltip(w.name || 'Point', {direction:'top'}).addTo(wptLayer));
+  // Étapes au même endroit (départ et arrivée d'une boucle) : un seul repère, « 1 · 6 »
+  const spots = [];
+  T.wpts.slice().sort((a, b) => (a.num || 0) - (b.num || 0)).forEach(w => { const g = spots.find(x => hav(x[0], w) < 15); if (g) g.push(w); else spots.push([w]); });
+  spots.forEach(g => {
+    const w = g[0];
+    L.marker([w.lat, w.lon], w.num
+      ? {zIndexOffset:500 - w.num, icon:L.divIcon({className:'wnum', html:`<div>${g.map(x => x.num).join(' · ')}</div>`, iconSize:g.length > 1 ? [22 + 16 * g.length, 30] : [30, 30]})}
+      : {icon:L.divIcon({className:'wpt', html:'<div></div>', iconSize:[12,12]})})
+      .bindTooltip(g.map(x => esc(wLabel(x))).join('<br>'), {direction:'top', offset:[0, w.num ? -14 : 0]}).addTo(wptLayer);
+  });
   const s = T.pts[0];
   L.circleMarker([s.lat, s.lon], {radius:7, color:'#fff', weight:3, fillColor:'#2E9E4F', fillOpacity:1}).addTo(wptLayer).bindTooltip('Départ');
   if (fit) map.fitBounds(trackLine.getBounds(), fitPad());
@@ -1527,7 +1577,7 @@ function openRec(rec, fit = true){
   const g = parseGPX(rec.gpx);
   let pts = g.pts;
   if (store.get('tvtt-rev-' + rec.id, '0') === '1') pts = pts.slice().reverse();
-  T = buildTrack(pts, g.wpts, rec.name || g.name || 'Trace');
+  T = buildTrack(pts, g.wpts, rec.name || g.name || 'Trace', store.get('tvtt-rev-' + rec.id, '0') === '1');
   trackRec = rec;
   store.set('tvtt-cur', rec.id);
   showTrack(fit);
@@ -1721,13 +1771,51 @@ const fCap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const OSM_FR = {peak:'Sommet', volcano:'Sommet', saddle:'Col', mountain_pass:'Col', ridge:'Crête', glacier:'Glacier', water:'Lac', lake:'Lac', reservoir:'Lac', spring:'Source',
   waterfall:'Cascade', valley:'Vallée', cliff:'Falaise', cave_entrance:'Grotte', river:'Rivière', stream:'Ruisseau', alpine_hut:'Refuge', wilderness_hut:'Abri', hut:'Cabane',
   camp_site:'Camping', hotel:'Hôtel', viewpoint:'Point de vue', attraction:'Site', parking:'Parking', station:'Gare', city:'Ville', town:'Ville', village:'Village',
+  restaurant:'Restaurant', cafe:'Café', bar:'Bar', museum:'Musée', place_of_worship:'Église', church:'Église', castle:'Château', monument:'Monument', memorial:'Mémorial',
+  archaeological_site:'Site archéologique', ruins:'Ruines', park:'Parc', garden:'Jardin', theatre:'Théâtre', hospital:'Hôpital', pharmacy:'Pharmacie', supermarket:'Supermarché', school:'École',
+  guest_house:'Chambre d’hôtes', apartment:'Logement', hostel:'Auberge', bus_stop:'Arrêt de bus', subway_entrance:'Métro', halt:'Gare', aerodrome:'Aérodrome', bicycle:'Magasin de vélos', fuel:'Station-service',
   hamlet:'Hameau', isolated_dwelling:'Lieu-dit', locality:'Lieu-dit', suburb:'Quartier', neighbourhood:'Quartier', administrative:'Commune'};
 async function findJson(url){
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
   try { const r = await fetch(url, {signal:ctl.signal}); if (!r.ok) throw new Error(r.status); return await r.json(); }
   finally { clearTimeout(to); }
 }
+// Abréviations courantes, et distance entre deux mots pour tolérer une faute de frappe
+const ABBR = {bd:'boulevard', bld:'boulevard', blvd:'boulevard', rte:'route', st:'saint', ste:'sainte', av:'avenue', ave:'avenue', ch:'chemin', pl:'place'};
+const fWords = s => fBare(s).split(' ').map(w => ABBR[w] || w).join(' ');
+function near1(a, b){                                            // a (tapé) ressemble au début de b : 1 faute dès 4 lettres, 2 dès 8
+  if (b.startsWith(a)) return true;
+  const max = a.length >= 8 ? 2 : a.length >= 4 ? 1 : 0; if (!max) return false;
+  let p = Array.from({length:b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++){
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j-1] + 1, p[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    p = c;
+  }
+  return Math.min(...p.slice(Math.max(0, a.length - max))) <= max;
+}
+const STREET = /^Rue|^Adresse/;
+// Sommets, rues et adresses du monde entier (Photon, données OpenStreetMap)
+const photon = async (q, c) => (await findJson(`https://photon.komoot.io/api/?q=${q}&lang=fr&limit=30&lat=${c.lat}&lon=${c.lon}`)).features.map(f => {
+  const p = f.properties, hw = p.osm_key === 'highway' && !OSM_FR[p.osm_value], adr = !p.name && p.street;
+  const num = p.housenumber ? (/^(FR|GB|US|CA|IE|LU|AU)$/.test(p.countrycode) ? `${p.housenumber} ${p.street}` : `${p.street} ${p.housenumber}`) : p.street;
+  const name = p.name || (adr ? num : '');
+  return {name, type:adr ? 'Adresse' : hw ? 'Rue' : OSM_FR[p.osm_value] || '',
+    ctx:[...new Set([!adr && !hw && p.street ? num : '', [p.postcode && (adr || hw) ? p.postcode : '', p.city || p.county].filter(Boolean).join(' '), p.state, p.countrycode === 'FR' ? '' : p.country].filter(x => x && x !== name))].join(', '),
+    lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]};
+});
+// Dernier recours, seulement quand on valide la recherche (ce service refuse la recherche pendant la frappe)
+const nominatim = async (q, c) => (await findJson(`https://nominatim.openstreetmap.org/search?q=${q}&format=jsonv2&limit=10&accept-language=fr&viewbox=${c.lon - .5},${c.lat + .4},${c.lon + .5},${c.lat - .4}`)).map(r => {
+  const parts = r.display_name.split(', ');
+  return {name:r.name || parts.slice(0, 2).join(' '), type:r.category === 'highway' && !OSM_FR[r.type] ? 'Rue' : OSM_FR[r.type] || (r.type === 'house' ? 'Adresse' : ''), ctx:parts.slice(1).filter(x => x !== 'France').slice(-4).join(', '), lat:+r.lat, lon:+r.lon};
+});
 const FIND_SRC = [
+  // Rues et adresses de France (Base Adresse Nationale)
+  async (q, c) => (await findJson(`https://data.geopf.fr/geocodage/search?q=${q}&index=address&limit=8&lat=${c.lat}&lon=${c.lon}`)).features
+    .filter(f => /^(street|housenumber|locality)$/.test(f.properties.type)).map(f => {
+      const p = f.properties;
+      return {name:p.name, type:p.type === 'street' ? 'Rue' : p.type === 'housenumber' ? 'Adresse' : 'Lieu-dit', ctx:[p.postcode, p.city].filter(Boolean).join(' '), lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]};
+    }),
   async (q, c) => (await findJson(`https://data.geopf.fr/geocodage/search?q=${q}&index=poi&limit=15&lat=${c.lat}&lon=${c.lon}`)).features.map(f => {
     const p = f.properties, cats = [].concat(p.category || []);
     return {name:one(p.toponym) || one(p.name), type:cats.includes('commune') ? 'Commune' : fCap(cats[0]), ctx:[one(p.city), one(p.postcode)].filter(Boolean).join(', '),
@@ -1739,48 +1827,52 @@ const FIND_SRC = [
     if (b) b.remove(); if (i) i.remove();
     return {name:name.replace(/ \([A-Z]{2}\)$/, ''), type, ctx:d.body.textContent.replace(/\([A-Z]{2}\)/, '').replace(/^[\s-]+/, '').trim() || 'Suisse', lat:+a.lat, lon:+a.lon};
   }),
-  async (q, c) => (await findJson(`https://photon.komoot.io/api/?q=${q}&lang=fr&limit=15&lat=${c.lat}&lon=${c.lon}`)).features
-    .filter(f => f.properties.name && f.properties.osm_key !== 'highway').map(f => {
-      const p = f.properties;
-      return {name:p.name, type:OSM_FR[p.osm_value] || '', ctx:[...new Set([p.city || p.county, p.state, p.countrycode === 'FR' ? '' : p.country].filter(x => x && x !== p.name))].join(', '),
-        lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]};
-    })
+  photon
 ];
 // Classement : d'abord les noms qui correspondent le mieux, puis les plus proches du centre de la carte
-function findSort(all, q, c){
-  const nq = fBare(q), words = nq.split(' ');
-  const has = (txt) => { const w = txt.split(' '); return words.every(x => w.some(y => y.startsWith(x))); };
+function findSort(all, q, refs){
+  const nq = fWords(q), words = nq.split(' ');
+  const has = (txt, ok) => { const w = txt.split(' '); return words.every(x => w.some(y => ok(x, y))); }, pre = (x, y) => y.startsWith(x);
   all.forEach(h => {
-    const n = fBare(h.name);
-    h.tier = n === nq ? 0 : n.startsWith(nq) || has(n) ? 1 : has(n + ' ' + fNorm(h.ctx)) ? 2 : 3;
-    h.cost = Math.log2(1 + hav(c, h) / 1000) + (/commune|ville/i.test(h.type) ? -2 : /sommet|col$|^col|pic|refuge|lac|glacier/i.test(h.type) ? -1 : 0);
+    const n = fWords(h.name), full = n + ' ' + fWords(h.ctx);
+    h.tier = n === nq ? 0 : n.startsWith(nq) || has(n, pre) ? 1 : has(full, pre) ? 2 : has(full, near1) ? 3 : 4;
+    h.cost = Math.log2(1 + Math.min(...refs.map(c => hav(c, h))) / 1000) + (/commune|ville/i.test(h.type) ? -2 : /sommet|col$|^col|pic|refuge|lac|glacier/i.test(h.type) ? -1 : 0);
   });
-  if (all.some(h => h.tier < 3)) all = all.filter(h => h.tier < 3);
+  if (all.some(h => h.tier < 4)) all = all.filter(h => h.tier < 4);
   all.sort((a, b) => a.tier - b.tier || a.cost - b.cost);
-  const out = [];                                                // même nom à moins de 1 km : un seul résultat
-  for (const h of all) if (!out.some(o => hav(o, h) < 1000 && fBare(o.name) === fBare(h.name))) out.push(h);
-  return out.slice(0, 12);
+  const out = [];                                                // même nom à moins de 1 km (3 km pour une rue, souvent en plusieurs tronçons) : un seul résultat
+  for (const h of all) if (!out.some(o => fWords(o.name) === fWords(h.name) && hav(o, h) < (STREET.test(h.type) ? 3000 : 1000))) out.push(h);
+  return out.slice(0, 15);
 }
 function findRender(){
   const me = meMarker ? meMarker.getLatLng() : null;
   $('find-list').innerHTML = findHits.map((h, i) => `<button type="button" class="opt" data-i="${i}"><span><b>${esc(h.name)}</b><i>${esc([h.type, h.ctx].filter(Boolean).join(' · '))}</i></span>${me ? `<small>${km(hav({lat:me.lat, lon:me.lng}, h))}</small>` : ''}</button>`).join('');
 }
-async function findRun(){
+async function findRun(valid){
   clearTimeout(findT);
   const q = $('find-q').value.trim(), id = ++findReq;
   findHits = []; findRender();
   if (q.length < 3){ $('find-msg').textContent = 'Tape au moins 3 lettres.'; return; }
   $('find-msg').textContent = 'Recherche…';
   const ll = map.getCenter(), c = {lat:+ll.lat.toFixed(4), lon:+ll.lng.toFixed(4)};
+  // Recherche autour de la carte affichée, et aussi autour de moi si j'en suis loin
+  const refs = [c], m = lastFix || (meMarker && {lat:meMarker.getLatLng().lat, lon:meMarker.getLatLng().lng});
+  if (m && hav(c, m) > 20000) refs.push({lat:+m.lat.toFixed(4), lon:+m.lon.toFixed(4)});
+  const src = FIND_SRC.map(f => [f, c]); if (refs[1]) src.push([photon, refs[1]]);
   let all = [], fails = 0;
-  const show = () => { if (id === findReq && all.length){ findHits = findSort(all.slice(), q, c); findRender(); $('find-msg').textContent = ''; } };
+  const qs = encodeURIComponent(q.replace(/[.,;]+/g, ' ').split(/\s+/).map(w => ({bd:1, bld:1, blvd:1, rte:1})[w.toLowerCase()] ? ABBR[w.toLowerCase()] : w).join(' ').trim());
+  const add = r => { all = all.concat(r.filter(h => h.name && isFinite(h.lat) && isFinite(h.lon))); };
+  const show = () => { if (id === findReq && all.length){ findHits = findSort(all.slice(), q, refs); findRender(); $('find-msg').textContent = ''; } };
   const early = setTimeout(show, 1500);                          // un service lent ne retarde pas les autres
-  await Promise.all(FIND_SRC.map(f => f(encodeURIComponent(q), c)
-    .then(r => { all = all.concat(r.filter(h => h.name && isFinite(h.lat) && isFinite(h.lon))); }, () => { fails++; })));
+  await Promise.all(src.map(([f, at]) => f(qs, at).then(add, () => { fails++; })));
   clearTimeout(early);
   if (id !== findReq) return;
+  if (valid && !findSort(all.slice(), q, refs).some(h => h.tier < 3)){
+    try { add(await nominatim(qs, refs[1] || c)); } catch(e){}
+    if (id !== findReq) return;
+  }
   show();
-  if (!all.length) $('find-msg').textContent = fails === FIND_SRC.length ? 'Recherche impossible : il faut du réseau.' : 'Aucun lieu trouvé. Vérifie l’orthographe.';
+  if (!all.length) $('find-msg').textContent = fails === src.length ? 'Recherche impossible : il faut du réseau.' : valid ? 'Aucun lieu trouvé. Vérifie l’orthographe ou ajoute la ville.' : 'Rien pour l’instant. Touche « Rechercher » sur le clavier pour chercher plus loin.';
 }
 function findClose(){ $('find-q').blur(); $('finder').hidden = true; findReq++; clearTimeout(findT); }
 function foundClear(){ if (foundMk){ map.removeLayer(foundMk); foundMk = null; } foundHold = false; gotoReset(); }
@@ -1789,7 +1881,7 @@ function findGo(h){
   foundHold = true; follow = false; syncCenter();
   if (!plan.on) gotoOpen(h);
   const ll = L.latLng(h.lat, h.lon);
-  map.setView(ll, /commune|ville/i.test(h.type) ? 13 : 15, {animate:false});
+  map.setView(ll, /commune|ville/i.test(h.type) ? 13 : STREET.test(h.type) ? 17 : 15, {animate:false});
   if (!plan.on){                                                 // au milieu de la partie visible, entre les chiffres et les boutons
     const v = visRect(), P = L.point((v.l + v.r) / 2, (v.t + v.b) / 2);
     map.panTo(map.containerPointToLatLng(map.getSize().divideBy(2).add(map.latLngToContainerPoint(ll).subtract(P))), {animate:false});
@@ -1808,8 +1900,8 @@ function foundMark(h){
 $('find').addEventListener('click', () => { $('finder').hidden = false; $('find-q').focus(); $('find-q').select(); if (!findHits.length) $('find-msg').textContent = 'Tape au moins 3 lettres.'; });
 $('find-close').addEventListener('click', findClose);
 $('finder').addEventListener('click', e => { if (e.target === $('finder')) findClose(); });
-$('find-form').addEventListener('submit', e => { e.preventDefault(); $('find-q').blur(); findRun(); });
-$('find-q').addEventListener('input', () => { clearTimeout(findT); findReq++; findT = setTimeout(findRun, 500); });
+$('find-form').addEventListener('submit', e => { e.preventDefault(); $('find-q').blur(); findRun(true); });
+$('find-q').addEventListener('input', () => { clearTimeout(findT); findReq++; findT = setTimeout(() => findRun(), 500); });
 $('find-list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) findGo(findHits[+b.dataset.i]); });
 
 /* ---------- Y aller à pied : appui long sur la carte ou lieu trouvé (calcul par BRouter) ---------- */
@@ -2070,7 +2162,7 @@ function updateNav(along){
     else if (ss && arr > ss - 45 * 60000) eta.className = 'soon';
   }
   const nx = T.wptA.find(w => w.along > a + 20);
-  $('i-wpt').textContent = nx ? `${nx.name || 'Point'} dans ${km(nx.along - a)}` : '';
+  $('i-wpt').textContent = nx ? `${wLabel(nx)} dans ${km(nx.along - a)}` : '';
 }
 
 /* ---------- Annonces vocales ---------- */
@@ -2127,7 +2219,7 @@ function voiceEvents(n, off){
     }
   });
   if (busy) return;
-  T.wptA.forEach(w => { const d = w.along - a; if (!vs.wpt.has(w) && d > 200 && d <= 1000){ vs.wpt.add(w); say(`${w.name || 'Point de passage'} dans ${sDist(d)}`); } });
+  T.wptA.forEach(w => { const d = w.along - a; if (!vs.wpt.has(w) && d > 200 && d <= 1000){ vs.wpt.add(w); say(`${wSay(w)} dans ${sDist(d)}`); } });
   const k = Math.floor(a / 5000);
   if (vs.km == null) vs.km = k;
   else if (k > vs.km){ vs.km = k; const cmp = compareNow(); say(`${k * 5} kilomètres. Reste ${fr((T.total - a) / 1000, 1)} kilomètres${cmp ? '. ' + cmpText(cmp, true) : ''}`); }
@@ -3124,7 +3216,8 @@ function onPos(p){
     drawProfile(n.along);
     // Alerte à l'approche des points du GPX
     T.wpts.forEach(w => {
-      if (!alerted.has(w) && hav(here, w) < 100){ alerted.add(w); toast(`À proximité : ${w.name || 'point de la trace'}`, 4000); beep(); say(w.name || 'Point de passage'); }
+      if (w.num && !off && G.a != null && Math.abs(w.along - G.a) > 200) return;   // même endroit, mais pour un autre passage
+      if (!alerted.has(w) && hav(here, w) < 100){ alerted.add(w); toast(`À proximité : ${w.num || w.name ? wLabel(w) : 'point de la trace'}`, 4000); beep(); say(wSay(w)); }
     });
   }
   updateNav(T ? lastAlong : null);
