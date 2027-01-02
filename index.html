@@ -602,7 +602,7 @@ body.compact .sub{display:none}
       <p class="hint" id="back-info" style="margin:0"></p>
     </div>
     <button class="primary" id="rec-end" style="width:100%">Terminer la sortie</button>
-    <p class="hint" style="text-align:center;margin-top:6px">Version du 1er janvier 2027 (n° 25)</p>
+    <p class="hint" style="text-align:center;margin-top:6px">Version du 1er janvier 2027 (n° 26)</p>
 
     <h3>Carnet de sorties</h3>
     <div class="tot" id="log-tot"></div>
@@ -987,7 +987,7 @@ body.compact .sub{display:none}
       <ul>
         <li>La trace est <b>colorée selon la pente</b> : vert, bleu, orange puis rouge quand ça monte ou descend fort. Les seuils dépendent de l’activité : VTT 5, 8 et 12 % ; randonnée 10, 20 et 30 % ; ski 15, 22 et 30°. La légende est dans le Menu.</li>
         <li>Les <b>flèches</b> noires le long de la trace indiquent le sens de parcours. Elles restent visibles à tous les zooms.</li>
-        <li>Ton parcours réel se dessine en <b>pointillés roses bordés de blanc</b>.</li>
+        <li>Ton parcours réel se dessine en <b>pointillés roses bordés de blanc</b>. Il s’interrompt là où le GPS a été coupé.</li>
         <li>Le <b>Relief LiDAR</b> (Menu, sous Fond de carte) montre le sol nu en relief ombré, sans les arbres : <b>Sur la carte</b> le mêle au fond, <b>Seul</b> cache la carte. Il couvre la Suisse et la plus grande partie de la France.</li>
         <li>Si tu sors de la trace, un bandeau rouge indique la direction et la distance, et une <b>ligne rouge pointillée</b> te relie au point le plus proche.</li>
         <li>La <b>loupe</b> (à droite) cherche un lieu par son nom : sommet, col, refuge, lac, village… Touche un résultat : la carte s’y place, avec un repère bleu. Touche l’étiquette du repère pour l’effacer, et <b>Centrer</b> pour revenir sur toi. Elle marche aussi pendant la création d’un itinéraire. Il faut du réseau.</li>
@@ -2193,15 +2193,22 @@ function stableAltitude(c){
   }
   return filteredAltitude;
 }
-const rideCase = L.polyline(ride.pts.map(p => [p.lat, p.lon]), {color:'#fff', weight:9, opacity:.85, lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
-const rideDots = L.polyline(ride.pts.map(p => [p.lat, p.lon]), {color:'#C2187A', weight:6, opacity:1, dashArray:'1 11', lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
+// GPS coupé (écran verrouillé, métro) : pas de trait droit entre les deux bouts, qui passerait pour un chemin
+const rideGap = (p, q) => q.t - p.t > 120000 && hav(p, q) > 60;
+function rideSegs(){
+  const out = [[]];
+  ride.pts.forEach((p, i) => { if (i && rideGap(ride.pts[i - 1], p)) out.push([]); out[out.length - 1].push([p.lat, p.lon]); });
+  return out.length > 1 ? out : out[0];
+}
+const rideCase = L.polyline(rideSegs(), {color:'#fff', weight:9, opacity:.85, lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
+const rideDots = L.polyline(rideSegs(), {color:'#C2187A', weight:6, opacity:1, dashArray:'1 11', lineCap:'round', lineJoin:'round', interactive:false}).addTo(map);
 const rideLine = {                                             // les deux lignes bougent ensemble
-  addLatLng(ll){ rideCase.addLatLng(ll); rideDots.addLatLng(ll); },
+  addLatLng(ll){ [rideCase, rideDots].forEach(l => { const a = l.getLatLngs(); l.addLatLng(ll, Array.isArray(a[0]) ? a[a.length - 1] : a); }); },
   setLatLngs(a){ rideCase.setLatLngs(a); rideDots.setLatLngs(a); },
   getBounds(){ return rideDots.getBounds(); }
 };
 // Redessine la ligne de la sortie d'après les points réellement enregistrés
-const redrawRide = () => rideLine.setLatLngs(ride.pts.map(p => [p.lat, p.lon]));
+const redrawRide = () => rideLine.setLatLngs(rideSegs());
 function rideAdd(c, t){
   if (c.accuracy > 35) return;
   if (Date.now() - t > 10000) return;                          // position en cache, pas une mesure fraîche
@@ -2231,7 +2238,7 @@ function rideAdd(c, t){
     if (ride.ref == null) ride.ref = p.ele;
     else { const dd = p.ele - ride.ref; if (dd > 5){ ride.up += dd; ride.ref = p.ele; } else if (dd < -5) ride.ref = p.ele; }
   }
-  ride.pts.push(p); if (!asleep()) rideLine.addLatLng([p.lat, p.lon]);
+  ride.pts.push(p); if (!asleep()){ if (lp && rideGap(lp, p)) redrawRide(); else rideLine.addLatLng([p.lat, p.lon]); }
   checkpointRide();
 }
 function renderRide(){
