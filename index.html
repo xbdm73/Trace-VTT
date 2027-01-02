@@ -540,6 +540,12 @@ body.compact .sub{display:none}
       <button data-v="0">Coupées</button>
     </div>
     <p class="hint">Montées, hors trace, points de passage, tous les 5 km et risque d’arriver de nuit. Monte le volume du téléphone.</p>
+    <h3>Guidage vocal</h3>
+    <div class="seg" id="seg-guide">
+      <button data-v="1">Activé</button>
+      <button data-v="0">Coupé</button>
+    </div>
+    <p class="hint" id="guide-hint"></p>
     <button id="voice-test" style="width:100%">Tester la voix</button>
 
     <h3>Commande vocale (micro)</h3>
@@ -555,6 +561,7 @@ body.compact .sub{display:none}
         <li><b>« dénivelé »</b> ou <b>« montée »</b>, <b>« pente »</b></li>
         <li><b>« heure »</b>, <b>« arrivée »</b>, <b>« heure limite »</b>, <b>« météo »</b>, <b>« bulletin »</b></li>
         <li><b>« où est la trace »</b>, <b>« position »</b>, <b>« comparaison »</b></li>
+        <li><b>« prochain virage »</b>, <b>« guidage coupé »</b>, <b>« guidage activé »</b></li>
         <li><b>« zoom plus »</b>, <b>« zoom moins »</b></li>
         <li><b>« verrouille »</b>, <b>« déverrouille »</b>, <b>« pause »</b>, <b>« reprends »</b></li>
         <li><b>« annonces coupées »</b>, <b>« annonces activées »</b>, <b>« silence »</b></li>
@@ -1010,6 +1017,7 @@ body.compact .sub{display:none}
     </div></details>
 
     <details><summary>9 bis. Commande vocale et écouteurs (gants)</summary><div class="body">
+      <p><b>Guidage vocal</b> (Menu) : avec une trace chargée et le suivi lancé, l’app annonce chaque changement de direction à l’avance, puis juste avant, et enfin l’arrivée. Les lacets qui se suivent sont annoncés en une fois. Elle te prévient aussi si tu suis la trace en sens inverse. Ça marche sans réseau. Le guidage vient de la forme de la trace : il ne connaît ni les noms de rues ni les carrefours. Un virage marqué sans carrefour est donc annoncé, et un carrefour à prendre tout droit ne l’est pas. Garde l’app à l’écran : iOS coupe le GPS quand l’iPhone est verrouillé. Le réglage est gardé pour chaque activité ; il est coupé d’office en ski.</p>
       <p><b>Boutons des écouteurs</b> (Menu) : avec des AirPods, des écouteurs à bouton ou une télécommande Bluetooth de guidon, sans toucher l’écran. Un appui : le point complet (altitude, reste, D+, pente, heure d’arrivée). Deux appuis : la pente et le bulletin en ski, la météo sinon. Trois appuis : la direction de la trace. Ils s’activent en appuyant sur Démarrer.</p>
       <p><b>Commande vocale</b> (Menu, Bouton micro affiché) : touche le micro une fois, il devient rouge et l’app écoute en continu. Dis par exemple « point », « altitude », « pente », « météo », « où est la trace », « zoom plus », « verrouille » ou « pause ». Pour « terminer la sortie » et « revenir sur mes pas », l’app demande de confirmer par « oui ». « Arrête d’écouter » coupe le micro. La liste complète est dans le Menu.</p>
       <p>La commande vocale utilise la reconnaissance de Safari, qui demande du réseau. Sur iPhone, Apple la bloque souvent dans les apps installées sur l’écran d’accueil : si l’app te le signale, utilise les boutons des écouteurs, ou ouvre Traces dans Safari. Le vent fort gêne la reconnaissance.</p>
@@ -1287,6 +1295,7 @@ function buildTrack(pts, wpts, name){
     .filter(w => w.d < 200).sort((a, b) => a.along - b.along);
   t.climbs = findClimbs(t);
   t.steep = findSteep(t);
+  t.turns = findTurns(t);
   return t;
 }
 
@@ -1308,6 +1317,64 @@ function findSteep(t){
   }
   if (cur) out.push(cur);
   return out.filter(x => x.e - x.s >= 25);
+}
+/* Changements de direction de la trace, pour le guidage vocal. La trace est d'abord simplifiée (écarts de moins de 5 m
+   ignorés : bruit du GPS, arrêts), puis on compare le cap sur 20 m avant et 20 m après chaque point.
+   Trois virages serrés ou plus à la suite sont regroupés en une « série de lacets ». */
+const TURN_MIN = 42, HAIRPIN = 125;
+const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
+function simplifyIdx(P, tol){
+  const n = P.length, keep = new Uint8Array(n), st = [[0, n - 1]]; keep[0] = keep[n - 1] = 1;
+  const ky = R * Math.PI / 180, kx = ky * Math.cos(rad(P[0].lat));
+  while (st.length){
+    const [a, b] = st.pop(); let m = 0, k = -1;
+    const dx = (P[b].lon - P[a].lon) * kx, dy = (P[b].lat - P[a].lat) * ky, L2 = dx*dx + dy*dy;
+    for (let i = a + 1; i < b; i++){
+      const x = (P[i].lon - P[a].lon) * kx, y = (P[i].lat - P[a].lat) * ky, u = L2 ? clamp((x*dx + y*dy) / L2, 0, 1) : 0;
+      const d = Math.hypot(x - u*dx, y - u*dy);
+      if (d > m){ m = d; k = i; }
+    }
+    if (m > tol){ keep[k] = 1; st.push([a, k], [k, b]); }
+  }
+  const out = []; for (let i = 0; i < n; i++) if (keep[i]) out.push(i);
+  return out;
+}
+function findTurns(t){
+  const ix = simplifyIdx(t.pts, 5), Q = ix.map(i => t.pts[i]), C = [0], W = 20, raw = [];
+  for (let i = 1; i < Q.length; i++) C.push(C[i-1] + hav(Q[i-1], Q[i]));
+  const tot = C[C.length - 1]; if (tot < 2 * W) return [];
+  const seek = d => { let lo = 0, hi = C.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (C[m] < d) lo = m; else hi = m; } return lo; };
+  const at = d => { d = clamp(d, 0, tot); const i = seek(d), a = Q[i], b = Q[i+1], u = (d - C[i]) / ((C[i+1] - C[i]) || 1); return {lat:a.lat + (b.lat - a.lat) * u, lon:a.lon + (b.lon - a.lon) * u}; };
+  const real = d => { const i = seek(d), u = (d - C[i]) / ((C[i+1] - C[i]) || 1); return t.cum[ix[i]] + u * (t.cum[ix[i+1]] - t.cum[ix[i]]); };
+  const delta = d => { const p = at(d); return angDiff(bearing(p, at(d + W)), bearing(at(d - W), p)); };
+  // Seuls les sommets de la trace simplifiée peuvent être des virages
+  for (let i = 1; i < Q.length - 1; i++){
+    const d = C[i]; if (d < 12 || tot - d < 12) continue;
+    const g = delta(d); if (Math.abs(g) >= TURN_MIN) raw.push({q:d, g});
+  }
+  // Sommets voisins : un seul virage, le plus marqué. Sens opposés proches (décalage de rue) : on garde les deux.
+  const one = [];
+  raw.forEach(x => {
+    const l = one[one.length - 1];
+    if (l && x.q - l.q1 < 22 && Math.sign(x.g) === Math.sign(l.g)){ l.q1 = x.q; if (Math.abs(x.g) > Math.abs(l.g)) l.g = x.g; }
+    else one.push({q:x.q, q1:x.q, g:x.g});
+  });
+  const out = one.map(x => {
+    const a = at(x.q - 30), b = at(x.q1 + 30);
+    let g = x.q1 > x.q ? angDiff(bearing(at(x.q1), at(x.q1 + W)), bearing(at(x.q - W), at(x.q))) : x.g;
+    if (Math.sign(g) !== Math.sign(x.g)) g = Math.sign(x.g) * (360 - Math.abs(g));      // plus d'un demi-tour : sens du virage gardé
+    // Virage léger : il doit se confirmer sur 45 m, sinon c'est le bruit du GPS
+    const m0 = at(x.q), m1 = at(x.q1), wide = Math.abs(angDiff(bearing(m1, at(x.q1 + 45)), bearing(at(x.q - 45), m0)));
+    return {ok:Math.abs(g) >= 65 || wide >= 35, d:real(x.q), e:real(x.q1), g, uturn:Math.abs(g) > 170 && hav(a, b) < 6, n:0, skip:false};
+  }).filter(x => Math.abs(x.g) >= TURN_MIN && x.ok);
+  for (let i = 0; i < out.length;){
+    let j = i;
+    const tight = x => !x.uturn && Math.abs(x.g) >= HAIRPIN;
+    while (tight(out[j]) && j + 1 < out.length && tight(out[j+1]) && out[j+1].g * out[j].g < 0 && out[j+1].d - out[j].e < 250) j++;
+    if (j - i >= 2){ out[i].n = j - i + 1; for (let k = i + 1; k <= j; k++) out[k].skip = true; }
+    i = j + 1;
+  }
+  return out.filter(x => !x.skip);
 }
 // Montées notables : gain mini selon l'activité, petites descentes tolérées (20 m)
 function findClimbs(t){
@@ -1411,7 +1478,7 @@ function drawDirs(){
 map.on('moveend zoomend', drawDirs);
 
 function showTrack(fit){
-  lastIdx = null; alerted = new Set(); sess = null; resetVoice();
+  lastIdx = null; alerted = new Set(); sess = null; resetVoice(); resetGuide();
   trackLine = L.polyline(T.pts.map(p => [p.lat, p.lon]));
   drawTrack();
   wptLayer.clearLayers();
@@ -2035,7 +2102,8 @@ function voiceEvents(n, off){
   if (off){ if (!vs.offT || Date.now() - vs.offT > 60000){ say(`Hors trace, ${sDist(n.d)}`); vs.offT = Date.now(); } }
   else if (vs.offT){ say('Retour sur la trace'); vs.offT = 0; }
   if (off) return;
-  T.climbs.forEach((c, j) => {
+  const busy = guideBusy();                                      // virage imminent : le reste attend
+  if (!busy) T.climbs.forEach((c, j) => {
     const s0 = T.cum[c.i0], e0 = T.cum[c.i1], gain = T.pts[c.i1].ele - T.pts[c.i0].ele;
     if (!vs.ap.has(j) && s0 - a <= 500 && s0 - a > 0){
       vs.ap.add(j); say(`Montée dans ${sDist(s0 - a)} : ${Math.round(gain)} mètres de dénivelé sur ${sDist(e0 - s0)}, ${sSlope(gain / (e0 - s0) * 100)}`);
@@ -2058,12 +2126,112 @@ function voiceEvents(n, off){
       toast(`Pente raide dans ${km(d)} : ${slopeTxt(x.max)} ${sens}`, 5000);
     }
   });
+  if (busy) return;
   T.wptA.forEach(w => { const d = w.along - a; if (!vs.wpt.has(w) && d > 200 && d <= 1000){ vs.wpt.add(w); say(`${w.name || 'Point de passage'} dans ${sDist(d)}`); } });
   const k = Math.floor(a / 5000);
   if (vs.km == null) vs.km = k;
   else if (k > vs.km){ vs.km = k; const cmp = compareNow(); say(`${k * 5} kilomètres. Reste ${fr((T.total - a) / 1000, 1)} kilomètres${cmp ? '. ' + cmpText(cmp, true) : ''}`); }
   if (!vs.late && sess && sess.moving > 600){ const et = getEta(a); if (et.late){ vs.late = true; say('Attention, arrivée prévue après le coucher du soleil'); } }
 }
+
+/* ---------- Guidage vocal : changements de direction et arrivée ---------- */
+// Réglage gardé par activité ; coupé d'office en ski de rando (les conversions seraient annoncées une à une)
+const guideOn = () => store.get('tvtt-guide-' + act, act === 'ski' ? '0' : '1') === '1';
+let G = null;
+function resetGuide(){ G = {a:null, a0:0, i:0, ref:null, hdg:null, rev:0, revT:0, off:false, spd:0, pre:new Set(), now:new Set(), end:0}; }
+resetGuide();
+const gDist = d => d < 95 ? `${Math.max(10, Math.round(d / 10) * 10)} mètres` : d < 1000 ? `${Math.round(d / 50) * 50} mètres` : sDist(d);
+function turnText(x){
+  const c = x.g > 0 ? 'à droite' : 'à gauche', k = Math.abs(x.g);
+  if (x.n) return `série de ${x.n} lacets, le premier ${c}`;
+  if (x.uturn) return 'fais demi-tour';
+  return k >= HAIRPIN ? `virage en épingle ${c}` : k < 60 ? `légèrement ${c}` : `tourne ${c}`;
+}
+const cap1 = t => t[0].toUpperCase() + t.slice(1);
+const turnIcon = x => x.uturn ? '⤵' : x.g > 0 ? '↱' : '↰';
+/* Position sur la trace pour le guidage. Là où la trace passe deux fois (aller-retour, boucle qui se recoupe),
+   on choisit le passage qui va dans mon sens et qui suit le précédent. */
+function guideAlong(here){
+  const last = T.pts.length - 1, ky = R * Math.PI / 180, kx = ky * Math.cos(rad(here.lat));
+  const scan = (a, b) => {
+    let best = null;
+    for (let i = a; i < b; i++){
+      const p = T.pts[i], q = T.pts[i+1], ax = (p.lon - here.lon) * kx, ay = (p.lat - here.lat) * ky, dx = (q.lon - p.lon) * kx, dy = (q.lat - p.lat) * ky;
+      const L2 = dx*dx + dy*dy, u = L2 ? clamp(-(ax*dx + ay*dy) / L2, 0, 1) : 0, d = Math.hypot(ax + u*dx, ay + u*dy);
+      if (best && d > best.s) continue;
+      const along = T.cum[i] + u * (T.cum[i+1] - T.cum[i]);
+      let s = d + (G.a == null ? 10 * along / (T.total || 1) : Math.min(20, Math.abs(along - G.a) / 15));
+      if (G.hdg != null && L2 > 4 && Math.abs(angDiff(deg(Math.atan2(dx, dy)), G.hdg)) > 110) s += 30;
+      if (!best || s < best.s) best = {s, d, i, along};
+    }
+    return best;
+  };
+  let b = null;
+  if (G.a != null) b = scan(Math.max(0, G.i - 150), Math.min(last, G.i + 400));
+  if (!b || b.s > 45) b = scan(0, last) || b;
+  return b;
+}
+function guide(here, acc, off){
+  // Cap réel, mesuré sur le déplacement (le cap GPS est faux à l'arrêt)
+  let step = 0;
+  if (!G.ref) G.ref = here;
+  else { const m = hav(G.ref, here); if (m >= Math.max(8, Math.min(20, acc * .6))){ G.hdg = bearing(G.ref, here); step = m; G.ref = here; } }
+  G.off = off; G.spd = spdS;
+  if (off){ G.rev = 0; return; }
+  const b = guideAlong(here); if (!b) return;
+  if (G.a == null) G.a0 = b.along;
+  G.a = b.along; G.i = b.i;
+  if (!guideOn()) return;
+  const a = G.a;
+  if (step){
+    const t = bearing(pointAt(a - 10), pointAt(a + 10));
+    const o = Math.abs(angDiff(t, G.hdg));                       // entre les deux (dans un virage) : on ne tranche pas
+    if (o > 125) G.rev = Math.min(100, G.rev + step); else if (o < 75) G.rev = Math.max(0, G.rev - 3 * step);
+  }
+  if (G.rev > 60){
+    if (Date.now() - G.revT > 600000){ G.revT = Date.now(); say('Attention, tu suis la trace en sens inverse'); toast('Tu suis la trace en sens inverse', 5000); }
+    return;
+  }
+  if (G.rev > 20) return;
+  // Annonce à l'avance (environ 12 s), puis juste avant le virage (environ 4 s)
+  const near = clamp(spdS * 4, 15, 40), far = clamp(spdS * 12, 45, 150);
+  const L = T.turns;
+  for (let j = 0; j < L.length; j++){
+    const x = L[j], d = x.d - a;
+    if (d > far) break;
+    if (d < -5 || G.now.has(j)) continue;
+    const y = L[j+1], chain = !x.n && y && y.d - x.e < near + 15 ? `, puis ${turnText(y)}` : '';
+    if (d <= near){
+      G.now.add(j); G.pre.add(j); say(cap1(turnText(x)) + chain);
+      toast(`${turnIcon(x)} ${cap1(turnText(x))}${chain}`, 5000);
+      if (chain){ G.pre.add(j + 1); if (y.d - x.e < 20) G.now.add(j + 1); }
+    } else if (!G.pre.has(j) && d > near + 12){
+      // Le virage précédent n'est pas encore passé : on n'annonce pas le suivant par-dessus
+      if (j && L[j-1].e - a > 0) break;
+      G.pre.add(j); say(`Dans ${gDist(d)}, ${turnText(x)}`);
+      toast(`${turnIcon(x)} Dans ${gDist(d)}, ${turnText(x)}`, 5000);
+    }
+    break;
+  }
+  const rest = T.total - a;
+  if (a - G.a0 > 50){
+    if (G.end < 1 && rest <= Math.max(100, far) && rest > 40){ G.end = 1; say(`Arrivée dans ${gDist(rest)}`); }
+    else if (G.end < 2 && rest <= 15){ G.end = 2; say('Tu es arrivé'); toast('Tu es arrivé', 5000); }
+  }
+}
+function nextTurn(){ return T && G.a != null ? T.turns.find(x => x.d - G.a > -5) : null; }
+function guideBusy(){
+  if (!guideOn() || G.a == null || G.off || G.rev > 20) return false;
+  const x = nextTurn(); return !!x && x.d - G.a < clamp(G.spd * 8, 30, 90);
+}
+function tNext(){
+  if (!T) return 'Aucune trace chargée';
+  if (G.a == null) return 'Lance le suivi pour le guidage';
+  if (G.off) return tTrack();
+  const x = nextTurn();
+  return x ? `Dans ${gDist(Math.max(0, x.d - G.a))}, ${turnText(x)}` : `Plus de virage jusqu’à l’arrivée, dans ${gDist(Math.max(0, T.total - G.a))}`;
+}
+function setGuide(on){ store.set('tvtt-guide-' + act, on ? '1' : '0'); }
 
 /* ---------- Orientation de la carte (sens de marche en haut) ---------- */
 // Par défaut (et une fois pour tous les anciens réglages) : sens de marche en haut
@@ -2949,6 +3117,7 @@ function onPos(p){
     const brg = showRejoin(here, n, off);
     $('offtrack').innerHTML = off ? `<svg width="30" height="30" viewBox="0 0 30 30" style="transform:rotate(calc(${brg}deg + var(--mb,0deg)))"><path d="M15 2 L26 26 L15 19 L4 26 Z" fill="#fff"/></svg>Trace à ${fr(Math.round(n.d))} m` : '';
     $('offtrack').classList.toggle('on', off);
+    guide(here, c.accuracy, off);
     voiceEvents(n, off);
     if (off && !offState) beep();
     offState = off;
@@ -3143,6 +3312,9 @@ const CMDS = [
   [/\bverrouill/, () => { $('lock').hidden = false; say('Écran verrouillé', true); }],
   [/\b(pause|arrete le suivi|stop suivi)\b/, () => { if (watchId != null){ stop(); say('Suivi en pause', true); } else say('Le suivi est déjà en pause', true); }],
   [/\b(reprends?|reprendre|demarre|demarrer|go|c est parti)\b/, () => { if (watchId == null) start(); else say('Le suivi est en cours', true); }],
+  [/\bguidage (coupee?|desactivee?|off)\b|\bcoupe le guidage\b/, () => { setGuide(false); say('Guidage coupé', true); }],
+  [/\bguidage (activee?|on|remis)\b|\bactive le guidage\b/, () => { setGuide(true); say(voiceOn ? 'Guidage activé' : 'Guidage activé, mais les annonces vocales sont coupées', true); }],
+  [/\b(virages?|tourner?|guidage|prochaine direction)\b/, () => answer(tNext())],
   [/\bzoom (plus|avant)\b|\b(rapproche|zoome|agrandis?)\b/, () => { const i = AHEAD_OPTS.indexOf(AHEAD); setAhead(AHEAD_OPTS[Math.max(0, i - 1)], true); }],
   [/\bzoom (moins|arriere)\b|\b(dezoome)\b/, () => { const i = AHEAD_OPTS.indexOf(AHEAD); setAhead(AHEAD_OPTS[Math.min(AHEAD_OPTS.length - 1, i + 1)], true); }],
   [/\b(ou est la trace|direction|la trace|ou aller|hors trace)\b/, () => answer(tTrack())],
@@ -3298,6 +3470,9 @@ onSeg('seg-blk', v => { blkMove = v === '1'; store.set('tvtt-blkmove', v); seg('
 function renderMenu(){
   $('back-choice').hidden = true;
   renderSOS(); refreshFix();
+  seg('seg-guide', guideOn() ? 1 : 0);
+  $('guide-hint').textContent = !voiceOn ? 'Active d’abord les annonces vocales ci-dessus.'
+    : `Annonce « à gauche » ou « à droite » avant chaque changement de direction de la trace, puis l’arrivée. Réglage pour : ${A().name}.` + (act === 'ski' ? ' Coupé d’office en ski, à cause des conversions.' : '');
   seg('seg-voice', voiceOn ? 1 : 0); loadWeather(false); renderPS();
   seg('seg-vc', vcShow ? 1 : 0); seg('seg-media', mediaOn ? 1 : 0);
   seg('seg-ahead', AHEAD); seg('seg-blk', blkMove ? 1 : 0); $('blk-sec').style.display = act === 'vtt' ? 'none' : '';
@@ -3355,9 +3530,10 @@ onSeg('seg-color', v => { colorMode = v; store.set('tvtt-color', v); drawTrack()
 onSeg('seg-big', v => { document.body.classList.toggle('big', v === '1'); store.set('tvtt-big', v); layout(); renderMenu(); });
 onSeg('seg-sun', v => { document.body.classList.toggle('sun', v === '1'); store.set('tvtt-sun', v); drawTrack(); layout(); renderMenu(); });
 onSeg('seg-voice', v => { voiceOn = v === '1'; store.set('tvtt-voice', v); renderMenu(); if (voiceOn) say('Annonces vocales activées'); });
+onSeg('seg-guide', v => { setGuide(v === '1'); renderMenu(); if (v === '1') say('Guidage vocal activé'); });
 onSeg('seg-vc', v => { vcShow = v === '1'; store.set('tvtt-vc', v); if (!vcShow) vcStop(true); renderVbtn(); renderMenu(); });
 onSeg('seg-media', v => { mediaOn = v === '1'; store.set('tvtt-media', v); if (mediaOn){ mediaStart(); say('Boutons des écouteurs activés : un appui pour le point complet', true); } else mediaStop(); renderMenu(); });
-$('voice-test').addEventListener('click', () => say('Montée dans 500 mètres : 300 mètres de dénivelé sur 2 kilomètres', true));
+$('voice-test').addEventListener('click', () => say('Dans 50 mètres, tourne à gauche', true));
 $('wx-reload').addEventListener('click', () => loadWeather(true));
 $('rec-end').addEventListener('click', endRide);
 let endedRide = null;                                          // sortie terminée, gardée pour l'export depuis le résumé
